@@ -139,6 +139,9 @@ This is an execution-only ablation; candidates are identical. Empty corpora and
 CUDA graph capture continue to use the sequential path. Local
 blocks also check the three-token necessary condition before deeper matching,
 so blocks with no surviving match stop before the fourth token check.
+`suffix_hybrid_min_active_requests` defaults to zero. When set above zero,
+batches with fewer active decode requests skip suffix lookup and publish native
+model drafts, allowing tail fallback experiments without changing verification.
 
 Splice requires greedy drafting and standard verification. It does not support
 adaptive verification, `prefill_context_kv_only`, watermarking, DBO, or

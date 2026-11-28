@@ -208,6 +208,8 @@ class SuffixSplice:
         self.min_expected = spec.suffix_hybrid_min_expected_accepted
         self.stats_half_life = spec.suffix_hybrid_stats_half_life
         self.exploration_interval = spec.suffix_hybrid_exploration_interval
+        self.min_active_requests = spec.suffix_hybrid_min_active_requests
+        self.tail_skips = 0
         self.max_num_reqs = self.suffix.max_num_reqs
         self.num_speculative_steps = spec.num_speculative_tokens
 
@@ -260,6 +262,7 @@ class SuffixSplice:
         self.last_buckets.fill_(-1)
         self.last_valid.zero_()
         self.num_steps = 0
+        self.tail_skips = 0
 
     def prepare_propose(
         self,
@@ -367,6 +370,14 @@ class SuffixSplice:
             return self._publish(
                 input_batch, model_drafts, model_drafts, num_sampled, k
             )
+        if self.min_active_requests > 0:
+            active = int((~input_batch.is_prefilling_np[: input_batch.num_reqs]).sum())
+            if active < self.min_active_requests:
+                self.tail_skips += 1
+                self.suffix.num_valid[: input_batch.num_reqs].zero_()
+                return self._publish(
+                    input_batch, model_drafts, model_drafts, num_sampled, k
+                )
         suffix_drafts = self.suffix.propose_hybrid(
             input_batch,
             num_sampled,

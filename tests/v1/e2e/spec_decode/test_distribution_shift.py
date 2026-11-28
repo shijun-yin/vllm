@@ -127,11 +127,12 @@ class SpliceSamplingProbe:
     def read_splice_state(self):
         splice = self.model_runner.splice
         if splice is None:
-            return 0, 0
+            return 0, 0, 0
         corpus_start = splice.suffix_stats.shape[0] // 2
         return (
             int(splice.suffix_stats[..., 1].sum().item()),
             int(splice.suffix_stats[corpus_start:, ..., 1].sum().item()),
+            splice.tail_skips,
         )
 
     def enable_splice_trace(self):
@@ -424,6 +425,7 @@ def test_splice_real_switch_preserves_sampling_distribution(
         "suffix_hybrid_min_match_length": 2,
         "suffix_decoding_max_tree_depth": 8,
         "suffix_decoding_corpus_tokens": 65536,
+        "suffix_hybrid_min_active_requests": 2,
     }
     native_config = {
         key: value
@@ -476,8 +478,11 @@ def test_splice_real_switch_preserves_sampling_distribution(
             if config is not None:
                 assert compute_acceptance_rate(runner.get_llm().get_metrics()) > 0
             if mode == "splice":
-                _, corpus_observed = runner.llm.collective_rpc("read_splice_state")[0]
+                _, corpus_observed, tail_skips = runner.llm.collective_rpc(
+                    "read_splice_state"
+                )[0]
                 assert corpus_observed > 0
+                assert tail_skips > 0
                 splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
             outputs_by_mode[mode] = outputs
     report = check_splice_affected_positions(outputs_by_mode, splice_events)

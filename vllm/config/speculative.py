@@ -643,6 +643,10 @@ class SpeculativeConfig:
     parallel. The original sequential path is used during CUDA graph capture and
     when the corpus is empty. Candidate selection is unchanged."""
 
+    suffix_hybrid_min_active_requests: int = 0
+    """Skip suffix lookup when fewer active decode requests remain. Zero disables
+    this experimental tail fallback and preserves normal splice execution."""
+
     draft_load_config: LoadConfig | None = None
     """Load config for the draft model. If not specified, will use the load
     config from the target model."""
@@ -1624,6 +1628,8 @@ class SpeculativeConfig:
                 raise ValueError("suffix_hybrid_stats_half_life must be positive.")
             if self.suffix_hybrid_exploration_interval < 0:
                 raise ValueError("suffix_hybrid_exploration_interval must be >= 0.")
+            if self.suffix_hybrid_min_active_requests < 0:
+                raise ValueError("suffix_hybrid_min_active_requests must be >= 0.")
             if not (0 < self.suffix_hybrid_prefix_length < self.num_speculative_tokens):
                 raise ValueError(
                     "suffix_hybrid_prefix_length must be positive and smaller than "
