@@ -1,5 +1,5 @@
 diff --git a/docs/features/speculative_decoding/README.md b/docs/features/speculative_decoding/README.md
-index 65b27f1272..5342f428fc 100644
+index 65b27f1272..3189359ebc 100644
 --- a/docs/features/speculative_decoding/README.md
 +++ b/docs/features/speculative_decoding/README.md
 @@ -117,7 +117,10 @@ feedback. Lookup scans are bounded by the current batch's history-length upper
@@ -14,7 +14,7 @@ index 65b27f1272..5342f428fc 100644
  `suffix_hybrid_min_expected_accepted` to add an expected acceptance
  threshold after the statistics mature. Counts are halved every
  `suffix_hybrid_stats_half_life` feedback steps (default 1024).
-@@ -129,7 +132,16 @@ full-length candidate and can override the expected-acceptance threshold.
+@@ -129,7 +132,19 @@ full-length candidate and can override the expected-acceptance threshold.
  `four_fallback` settings use an 8-slot 4-token specialization, optionally
  checking the 2-token table only when no valid 4-token candidate exists. They can
  change candidates and recall, so they are intended for ablation rather than a
@@ -26,9 +26,12 @@ index 65b27f1272..5342f428fc 100644
 +CUDA graph capture continue to use the sequential path. Local
 +blocks also check the three-token necessary condition before deeper matching,
 +so blocks with no surviving match stop before the fourth token check.
-+`suffix_hybrid_min_active_requests` defaults to zero. When set above zero,
-+batches with fewer active decode requests skip suffix lookup and publish native
-+model drafts, allowing tail fallback experiments without changing verification.
++`suffix_hybrid_no_gain_cooldown` defaults to zero. Above zero, two consecutive
++suffix trials with no accepted replacement token pause that source for the
++request for the configured number of native-draft rounds, then allow a new trial.
++`suffix_hybrid_immature_trial_interval` independently limits immature-history
++suffix trials to every N routing steps per row; zero preserves optimistic
++exploration. These are independent ablations and do not change verification.
  
  Splice requires greedy drafting and standard verification. It does not support
  adaptive verification, `prefill_context_kv_only`, watermarking, DBO, or
@@ -322,7 +325,7 @@ index 2b191d4b2d..ff0aba55a6 100644
  @single_gpu_only
  def test_suffix_splice_dflash2_llm_correctness(vllm_runner, max_num_seqs):
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index fa47a99f24..7ab8abae6e 100644
+index fa47a99f24..29d8d11c8d 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,15 +1,20 @@
@@ -347,17 +350,19 @@ index fa47a99f24..7ab8abae6e 100644
  from vllm.platforms import current_platform
  from vllm.sampling_params import StructuredOutputsParams
  
-@@ -122,19 +127,294 @@ class SpliceSamplingProbe:
+@@ -122,19 +127,296 @@ class SpliceSamplingProbe:
      def read_splice_state(self):
          splice = self.model_runner.splice
          if splice is None:
 -            return 0, 0
-+            return 0, 0, 0
++            return 0, 0, 0, 0, 0
          corpus_start = splice.suffix_stats.shape[0] // 2
          return (
              int(splice.suffix_stats[..., 1].sum().item()),
              int(splice.suffix_stats[corpus_start:, ..., 1].sum().item()),
-+            splice.tail_skips,
++            int(splice.no_gain_events.sum().item()),
++            int(splice.cooldown_skips.sum().item()),
++            int(splice.recoveries.sum().item()),
          )
  
 +    def enable_splice_trace(self):
@@ -644,11 +649,11 @@ index fa47a99f24..7ab8abae6e 100644
      splice_config = {
          "method": "dflash",
          "model": "z-lab/Qwen3-4B-DFlash-b16",
-@@ -145,12 +425,23 @@ def test_splice_real_switch_preserves_sampling_distribution(
+@@ -145,12 +427,24 @@ def test_splice_real_switch_preserves_sampling_distribution(
          "suffix_hybrid_min_match_length": 2,
          "suffix_decoding_max_tree_depth": 8,
          "suffix_decoding_corpus_tokens": 65536,
-+        "suffix_hybrid_min_active_requests": 2,
++        "suffix_hybrid_no_gain_cooldown": 2,
 +    }
 +    native_config = {
 +        key: value
@@ -660,6 +665,7 @@ index fa47a99f24..7ab8abae6e 100644
 -    for config in (None, splice_config):
 +    outputs_by_mode = {}
 +    splice_events = []
++    feedback_stats = {}
 +    for mode, config in (
 +        ("target", None),
 +        ("native", native_config),
@@ -671,7 +677,7 @@ index fa47a99f24..7ab8abae6e 100644
              runner_kwargs["worker_extension_cls"] = f"{__name__}.SpliceSamplingProbe"
          with vllm_runner(
              model,
-@@ -164,17 +455,19 @@ def test_splice_real_switch_preserves_sampling_distribution(
+@@ -164,17 +458,20 @@ def test_splice_real_switch_preserves_sampling_distribution(
              max_num_seqs=256,
              **runner_kwargs,
          ) as runner:
@@ -681,7 +687,9 @@ index fa47a99f24..7ab8abae6e 100644
                  SamplingParams(
                      temperature=1.0,
                      top_k=3,
-                     max_tokens=8,
+-                    max_tokens=8,
++                    max_tokens=16,
++                    ignore_eos=True,
                      seed=i,
 -                    logprobs=0,
 +                    logprobs=3,
@@ -693,7 +701,7 @@ index fa47a99f24..7ab8abae6e 100644
              outputs = runner.get_llm().chat(
                  [[{"role": "user", "content": "Name a random European capital."}]]
                  * num_samples,
-@@ -182,23 +475,19 @@ def test_splice_real_switch_preserves_sampling_distribution(
+@@ -182,23 +479,28 @@ def test_splice_real_switch_preserves_sampling_distribution(
                  use_tqdm=False,
                  chat_template_kwargs={"enable_thinking": False},
              )
@@ -712,26 +720,266 @@ index fa47a99f24..7ab8abae6e 100644
                  assert compute_acceptance_rate(runner.get_llm().get_metrics()) > 0
 -                _, corpus_observed = runner.llm.collective_rpc("read_splice_state")[0]
 +            if mode == "splice":
-+                _, corpus_observed, tail_skips = runner.llm.collective_rpc(
-+                    "read_splice_state"
-+                )[0]
++                (
++                    _,
++                    corpus_observed,
++                    no_gain_events,
++                    cooldown_skips,
++                    recoveries,
++                ) = runner.llm.collective_rpc("read_splice_state")[0]
                  assert corpus_observed > 0
 -            counts.append(Counter(first_tokens))
 -    assert_grammar_distribution_unchanged(*counts)
-+                assert tail_skips > 0
++                feedback_stats = {
++                    "no_gain_events": no_gain_events,
++                    "cooldown_skips": cooldown_skips,
++                    "recoveries": recoveries,
++                }
 +                splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
 +            outputs_by_mode[mode] = outputs
 +    report = check_splice_affected_positions(outputs_by_mode, splice_events)
 +    report["batch_invariant"] = envs.VLLM_BATCH_INVARIANT
++    report.update(feedback_stats)
 +    print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
  
  
  def assert_grammar_distribution_unchanged(counts1: Counter[str], counts2: Counter[str]):
 diff --git a/tests/v1/spec_decode/test_hybrid_speculator.py b/tests/v1/spec_decode/test_hybrid_speculator.py
-index bfcfd3f83b..39ee7f9b93 100644
+index bfcfd3f83b..3f312f66f0 100644
 --- a/tests/v1/spec_decode/test_hybrid_speculator.py
 +++ b/tests/v1/spec_decode/test_hybrid_speculator.py
-@@ -232,6 +232,103 @@ def test_splice_structured_output_skips_only_masked_rows():
+@@ -1,12 +1,16 @@
+ # SPDX-License-Identifier: Apache-2.0
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ 
++from types import SimpleNamespace
++
+ import pytest
+ import torch
+ 
+ from tests.v1.spec_decode.test_suffix_speculator import _make, _propose, _set
+ from vllm.platforms import current_platform
+ from vllm.v1.worker.gpu.spec_decode.hybrid.speculator import (
++    SuffixSplice,
++    _hybrid_feedback_gate_kernel,
+     _hybrid_observe_kernel,
+     _hybrid_route_publish_kernel,
+ )
+@@ -77,6 +81,8 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
+         last_use_suffix,
+         last_buckets,
+         last_valid,
++        torch.zeros(3, dtype=torch.int32, device=DEVICE),
++        torch.zeros((2, 3), dtype=torch.int32, device=DEVICE),
+         MIN_MATCH=4,
+         K=k,
+         STATS_K=stats_k,
+@@ -85,6 +91,9 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
+         QUALITY_GATE=False,
+         MIN_EXPECTED=0.0,
+         EXPLORATION_INTERVAL=0,
++        COOLDOWN_ENABLED=False,
++        IMMATURE_TRIAL_INTERVAL=0,
++        MAX_REQS=3,
+     )
+     assert output[0, 0].item() == 100
+     assert output[0, 1:].cpu().tolist() == suffix[0].cpu().tolist()
+@@ -121,6 +130,9 @@ def _route_single(
+     prefix=1,
+     route_index=0,
+     exploration_interval=0,
++    source=0,
++    cooldown=None,
++    immature_trial_interval=0,
+ ):
+     if model is None:
+         model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
+@@ -132,10 +144,14 @@ def _route_single(
+     last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
+     last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
+     last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
++    cooldown_enabled = cooldown is not None
++    if cooldown is None:
++        cooldown = torch.zeros(3, dtype=torch.int32, device=DEVICE)
++    cooldown_skips = torch.zeros((2, 3), dtype=torch.int32, device=DEVICE)
+     _hybrid_route_publish_kernel[(1,)](
+         torch.tensor([k - prefix], dtype=torch.int32, device=DEVICE),
+         torch.tensor([4], dtype=torch.int32, device=DEVICE),
+-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
++        torch.full((1,), source, dtype=torch.int32, device=DEVICE),
+         model,
+         model.stride(0),
+         suffix,
+@@ -151,6 +167,8 @@ def _route_single(
+         last_use_suffix,
+         last_buckets,
+         last_valid,
++        cooldown,
++        cooldown_skips,
+         MIN_MATCH=4,
+         K=k,
+         STATS_K=stats_k,
+@@ -159,10 +177,159 @@ def _route_single(
+         QUALITY_GATE=False,
+         MIN_EXPECTED=0.0,
+         EXPLORATION_INTERVAL=exploration_interval,
++        COOLDOWN_ENABLED=cooldown_enabled,
++        IMMATURE_TRIAL_INTERVAL=immature_trial_interval,
++        MAX_REQS=3,
+     )
+     return last_use_suffix[2].item()
+ 
+ 
++def _feedback_single(
++    bucket,
++    num_sampled,
++    use_suffix,
++    cooldown,
++    no_gain_streak,
++    no_gain_events,
++    recoveries,
++    cooldown_rounds=2,
++):
++    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
++    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
++    last_use_suffix[2] = use_suffix
++    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
++    last_buckets[2] = bucket
++    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
++    last_valid[2] = 3
++    _hybrid_feedback_gate_kernel[(1,)](
++        idx_mapping,
++        torch.zeros(1, dtype=torch.bool, device=DEVICE),
++        torch.tensor([num_sampled], dtype=torch.int32, device=DEVICE),
++        last_use_suffix,
++        last_buckets,
++        last_valid,
++        cooldown,
++        no_gain_streak,
++        no_gain_events,
++        recoveries,
++        MAX_REQS=3,
++        PREFIX=1,
++        COOLDOWN_ROUNDS=cooldown_rounds,
++    )
++
++
++def test_splice_no_gain_cooldown_is_source_scoped_and_recovers():
++    tensors = [torch.zeros((2, 3), dtype=torch.int32, device=DEVICE) for _ in range(4)]
++    cooldown, streak, events, recoveries = tensors
++    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++
++    _feedback_single(3, 1, True, *tensors)
++    assert events.sum().item() == 0
++    for _ in range(2):
++        _feedback_single(3, 2, True, *tensors)
++    assert cooldown[0, 2].item() == 2
++    assert streak[0, 2].item() == 0
++    assert events[0, 2].item() == 2
++    assert not _route_single(model_stats, suffix_stats, cooldown=cooldown)
++
++    _feedback_single(12, 3, True, *tensors)
++    assert cooldown[1, 2].item() == 0
++    assert _route_single(model_stats, suffix_stats, source=1, cooldown=cooldown)
++
++    for expected in (1, 0):
++        _feedback_single(3, 2, False, *tensors)
++        assert cooldown[0, 2].item() == expected
++    assert recoveries[0, 2].item() == 1
++    assert _route_single(model_stats, suffix_stats, cooldown=cooldown)
++
++    _feedback_single(3, 3, True, *tensors)
++    assert cooldown[0, 2].item() == 0
++    assert streak[0, 2].item() == 0
++
++
++def test_splice_limits_immature_trials_by_route_interval():
++    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++    for route_index, expected in ((0, True), (1, False), (2, False), (3, True)):
++        assert (
++            _route_single(
++                model_stats,
++                suffix_stats,
++                route_index=route_index,
++                immature_trial_interval=3,
++            )
++            == expected
++        )
++
++
++def test_splice_feedback_cooldown_end_to_end():
++    spec, req_states = _make(3, 8, 1, 64, 1024)
++    config = spec.vllm_config.speculative_config
++    config.suffix_hybrid_prefix_length = 1
++    config.suffix_hybrid_min_match_length = 2
++    config.suffix_hybrid_min_expected_accepted = None
++    config.suffix_hybrid_stats_half_life = 1024
++    config.suffix_hybrid_exploration_interval = 0
++    config.suffix_hybrid_immature_trial_interval = 0
++    config.suffix_hybrid_no_gain_cooldown = 2
++    config.suffix_hybrid_parallel_lookup = False
++    splice = SuffixSplice(spec.vllm_config, DEVICE, req_states)
++    batch = SimpleNamespace(
++        num_reqs=1,
++        idx_mapping=torch.zeros(1, dtype=torch.int32, device=DEVICE),
++        has_structured_output_reqs=False,
++        structured_output_req_ids=[],
++        req_ids=["request"],
++        is_prefilling_np=[False],
++    )
++    model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
++    suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
++    splice.suffix.num_valid[0] = 2
++    splice.suffix.match_lens[0] = 4
++    splice.suffix.sources[0] = 0
++
++    for _ in range(2):
++        splice.last_use_suffix[0] = True
++        splice.last_buckets[0] = 3
++        splice.last_valid[0] = 3
++        splice.prepare_propose(
++            batch,
++            torch.tensor([2], device=DEVICE),
++            torch.tensor([1], device=DEVICE),
++        )
++    assert splice.cooldown[0, 0].item() == 2
++    assert splice.no_gain_events[0, 0].item() == 2
++
++    output = splice._publish(batch, model, suffix, torch.tensor([2], device=DEVICE), 3)
++    assert output.cpu().tolist() == model.cpu().tolist()
++    assert not splice.last_use_suffix[0].item()
++    assert splice.cooldown_skips[0, 0].item() == 1
++
++    for expected in (1, 0):
++        splice.last_use_suffix[0] = False
++        splice.last_buckets[0] = 3
++        splice.last_valid[0] = 3
++        splice.prepare_propose(
++            batch,
++            torch.tensor([2], device=DEVICE),
++            torch.tensor([1], device=DEVICE),
++        )
++        assert splice.cooldown[0, 0].item() == expected
++    assert splice.recoveries[0, 0].item() == 1
++
++    output = splice._publish(batch, model, suffix, torch.tensor([2], device=DEVICE), 3)
++    assert output.cpu().tolist() == [[100, 1000, 1001]]
++    assert splice.last_use_suffix[0].item()
++
++    splice.add_request(0, None)
++    assert splice.cooldown[:, 0].count_nonzero().item() == 0
++    assert splice.no_gain_streak[:, 0].count_nonzero().item() == 0
++    assert splice.no_gain_events[0, 0].item() == 2
++    assert splice.cooldown_skips[0, 0].item() == 1
++    assert splice.recoveries[0, 0].item() == 1
++
++
+ def test_splice_model_early_rejection_does_not_block_maturity():
+     model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+     suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+@@ -232,6 +399,113 @@ def test_splice_structured_output_skips_only_masked_rows():
      assert last_valid.tolist() == [0, 0]
  
  
@@ -765,6 +1013,8 @@ index bfcfd3f83b..39ee7f9b93 100644
 +        last_use_suffix,
 +        last_buckets,
 +        last_valid,
++        torch.zeros(3, dtype=torch.int32, device=DEVICE),
++        torch.zeros((2, 3), dtype=torch.int32, device=DEVICE),
 +        MIN_MATCH=4,
 +        K=k,
 +        STATS_K=3,
@@ -773,6 +1023,9 @@ index bfcfd3f83b..39ee7f9b93 100644
 +        QUALITY_GATE=False,
 +        MIN_EXPECTED=0.0,
 +        EXPLORATION_INTERVAL=0,
++        COOLDOWN_ENABLED=False,
++        IMMATURE_TRIAL_INTERVAL=0,
++        MAX_REQS=3,
 +    )
 +
 +    assert output.item() == 100
@@ -818,6 +1071,8 @@ index bfcfd3f83b..39ee7f9b93 100644
 +        last_use_suffix,
 +        last_buckets,
 +        last_valid,
++        torch.zeros(3, dtype=torch.int32, device=DEVICE),
++        torch.zeros((2, 3), dtype=torch.int32, device=DEVICE),
 +        MIN_MATCH=4,
 +        K=2,
 +        STATS_K=3,
@@ -826,6 +1081,9 @@ index bfcfd3f83b..39ee7f9b93 100644
 +        QUALITY_GATE=False,
 +        MIN_EXPECTED=0.0,
 +        EXPLORATION_INTERVAL=0,
++        COOLDOWN_ENABLED=False,
++        IMMATURE_TRIAL_INTERVAL=0,
++        MAX_REQS=3,
 +    )
 +    assert output[0].cpu().tolist() == [100, 1000]
 +    assert last_use_suffix[2].item()
@@ -835,7 +1093,7 @@ index bfcfd3f83b..39ee7f9b93 100644
  def run_suffix_query(
      history,
      num_tokens,
-@@ -240,12 +337,14 @@ def run_suffix_query(
+@@ -240,12 +514,14 @@ def run_suffix_query(
      min_match=4,
      max_len=64,
      key_mode="dual",
@@ -850,7 +1108,7 @@ index bfcfd3f83b..39ee7f9b93 100644
      spec.corpus_key_mode = {"dual": 0, "four": 1, "four_fallback": 2}[key_mode]
      for index, doc in enumerate(docs):
          _set(req_states, 0, [], doc)
-@@ -275,6 +374,19 @@ def run_suffix_query(
+@@ -275,6 +551,19 @@ def run_suffix_query(
      )
  
  
@@ -964,10 +1222,10 @@ index bdd44141de..2adafbcb18 100644
 +    assert 7 not in spec.corpus
 +    assert 8 not in spec.corpus
 diff --git a/vllm/config/speculative.py b/vllm/config/speculative.py
-index 372b3ce93b..98747a9298 100644
+index 372b3ce93b..297867d5f6 100644
 --- a/vllm/config/speculative.py
 +++ b/vllm/config/speculative.py
-@@ -638,6 +638,15 @@ class SpeculativeConfig:
+@@ -638,6 +638,19 @@ class SpeculativeConfig:
      `four_fallback` checks the 2-token table only when the 4-token lookup has no
      valid candidate. Both can change candidates and are intended for ablation."""
  
@@ -976,19 +1234,25 @@ index 372b3ce93b..98747a9298 100644
 +    parallel. The original sequential path is used during CUDA graph capture and
 +    when the corpus is empty. Candidate selection is unchanged."""
 +
-+    suffix_hybrid_min_active_requests: int = 0
-+    """Skip suffix lookup when fewer active decode requests remain. Zero disables
-+    this experimental tail fallback and preserves normal splice execution."""
++    suffix_hybrid_no_gain_cooldown: int = 0
++    """Native-draft rounds after two consecutive zero-acceptance suffix trials.
++    Zero disables per-request, per-source cooldown. Recovery is automatic."""
++
++    suffix_hybrid_immature_trial_interval: int = 0
++    """Restrict immature-history suffix trials to every N routing steps per row.
++    Zero preserves the default optimistic exploration policy."""
 +
      draft_load_config: LoadConfig | None = None
      """Load config for the draft model. If not specified, will use the load
      config from the target model."""
-@@ -1619,6 +1628,8 @@ class SpeculativeConfig:
+@@ -1619,6 +1632,10 @@ class SpeculativeConfig:
                  raise ValueError("suffix_hybrid_stats_half_life must be positive.")
              if self.suffix_hybrid_exploration_interval < 0:
                  raise ValueError("suffix_hybrid_exploration_interval must be >= 0.")
-+            if self.suffix_hybrid_min_active_requests < 0:
-+                raise ValueError("suffix_hybrid_min_active_requests must be >= 0.")
++            if self.suffix_hybrid_no_gain_cooldown < 0:
++                raise ValueError("suffix_hybrid_no_gain_cooldown must be >= 0.")
++            if self.suffix_hybrid_immature_trial_interval < 0:
++                raise ValueError("suffix_hybrid_immature_trial_interval must be >= 0.")
              if not (0 < self.suffix_hybrid_prefix_length < self.num_speculative_tokens):
                  raise ValueError(
                      "suffix_hybrid_prefix_length must be positive and smaller than "
@@ -1080,10 +1344,42 @@ index 68c23bb6bc..994c19a344 100644
          preempted_req_ids = scheduler_output.preempted_req_ids
          if preempted_req_ids:
 diff --git a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
-index 25942fc2aa..5fd7d287b1 100644
+index 25942fc2aa..67b1842dd0 100644
 --- a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 +++ b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
-@@ -127,7 +127,8 @@ def _hybrid_route_publish_kernel(
+@@ -42,6 +42,8 @@ def _hybrid_route_publish_kernel(
+     last_use_suffix_ptr,
+     last_buckets_ptr,
+     last_valid_ptr,
++    cooldown_ptr,
++    cooldown_skips_ptr,
+     MIN_MATCH: tl.constexpr,
+     K: tl.constexpr,
+     STATS_K: tl.constexpr,
+@@ -50,6 +52,9 @@ def _hybrid_route_publish_kernel(
+     QUALITY_GATE: tl.constexpr,
+     MIN_EXPECTED: tl.constexpr,
+     EXPLORATION_INTERVAL: tl.constexpr,
++    COOLDOWN_ENABLED: tl.constexpr,
++    IMMATURE_TRIAL_INTERVAL: tl.constexpr,
++    MAX_REQS: tl.constexpr,
+ ):
+     b = tl.program_id(0)
+     k = tl.arange(0, K_PO2)
+@@ -87,7 +92,11 @@ def _hybrid_route_publish_kernel(
+     better = splice_score > model_score
+     if QUALITY_GATE:
+         better = better & (splice_score >= MIN_EXPECTED)
+-    select = (~history_mature) | (mature & better)
++    if IMMATURE_TRIAL_INTERVAL > 0:
++        probe = (route_index + b) % IMMATURE_TRIAL_INTERVAL == 0
++        select = (~history_mature & probe) | (mature & better)
++    else:
++        select = (~history_mature) | (mature & better)
+     if EXPLORATION_INTERVAL > 0:
+         explore = mature & ((route_index + b) % EXPLORATION_INTERVAL == 0)
+         select = tl.where(explore, ~select, select)
+@@ -127,12 +136,18 @@ def _hybrid_route_publish_kernel(
      select = select & different_tail
  
      valid = (
@@ -1093,16 +1389,109 @@ index 25942fc2aa..5fd7d287b1 100644
          & (match_len >= MIN_MATCH)
          & prefix_valid
      )
-@@ -207,6 +208,8 @@ class SuffixSplice:
+     use_suffix = valid & select & ~tl.load(structured_output_mask_ptr + b)
+     req = tl.load(idx_mapping_ptr + b)
++    if COOLDOWN_ENABLED:
++        offset = source * MAX_REQS + req
++        blocked = use_suffix & (tl.load(cooldown_ptr + offset) > 0)
++        tl.atomic_add(cooldown_skips_ptr + offset, 1, mask=blocked)
++        use_suffix = use_suffix & ~blocked
+     model = tl.load(model_drafts_ptr + b * model_drafts_stride + k, mask=mask, other=-1)
+     suffix_pos = k - PREFIX
+     suffix = tl.load(
+@@ -191,6 +206,56 @@ def _hybrid_observe_kernel(
+     tl.store(last_valid_ptr + req, 0)
+ 
+ 
++@triton.jit
++def _hybrid_feedback_gate_kernel(
++    idx_mapping_ptr,
++    structured_mask_ptr,
++    num_sampled_ptr,
++    last_use_suffix_ptr,
++    last_buckets_ptr,
++    last_valid_ptr,
++    cooldown_ptr,
++    no_gain_streak_ptr,
++    no_gain_events_ptr,
++    recoveries_ptr,
++    MAX_REQS: tl.constexpr,
++    PREFIX: tl.constexpr,
++    COOLDOWN_ROUNDS: tl.constexpr,
++):
++    b = tl.program_id(0)
++    if tl.load(structured_mask_ptr + b):
++        return
++    req = tl.load(idx_mapping_ptr + b).to(tl.int64)
++    if (tl.load(last_valid_ptr + req) <= 0) | (tl.load(num_sampled_ptr + b) <= 0):
++        return
++    bucket = tl.load(last_buckets_ptr + req)
++    if bucket < 0:
++        return
++    source = bucket // _NUM_LEN_BUCKETS
++    offset = source * MAX_REQS + req
++    cooldown = tl.load(cooldown_ptr + offset)
++    if cooldown > 0:
++        cooldown -= 1
++        tl.store(cooldown_ptr + offset, cooldown)
++        if cooldown == 0:
++            tl.store(recoveries_ptr + offset, tl.load(recoveries_ptr + offset) + 1)
++        return
++    if not tl.load(last_use_suffix_ptr + req):
++        return
++    accepted_count = tl.load(num_sampled_ptr + b) - 1
++    if accepted_count < PREFIX:
++        return
++    if accepted_count == PREFIX:
++        tl.store(no_gain_events_ptr + offset, tl.load(no_gain_events_ptr + offset) + 1)
++        streak = tl.load(no_gain_streak_ptr + offset) + 1
++        if streak >= 2:
++            streak = 0
++            tl.store(cooldown_ptr + offset, COOLDOWN_ROUNDS)
++        tl.store(no_gain_streak_ptr + offset, streak)
++    else:
++        tl.store(no_gain_streak_ptr + offset, 0)
++
++
+ class SuffixSplice:
+     def __init__(
+         self,
+@@ -207,6 +272,8 @@ class SuffixSplice:
          self.min_expected = spec.suffix_hybrid_min_expected_accepted
          self.stats_half_life = spec.suffix_hybrid_stats_half_life
          self.exploration_interval = spec.suffix_hybrid_exploration_interval
-+        self.min_active_requests = spec.suffix_hybrid_min_active_requests
-+        self.tail_skips = 0
++        self.no_gain_cooldown = spec.suffix_hybrid_no_gain_cooldown
++        self.immature_trial_interval = spec.suffix_hybrid_immature_trial_interval
          self.max_num_reqs = self.suffix.max_num_reqs
          self.num_speculative_steps = spec.num_speculative_tokens
  
-@@ -245,9 +248,10 @@ class SuffixSplice:
+@@ -234,20 +301,36 @@ class SuffixSplice:
+             dtype=torch.int64,
+             device=device,
+         )
++        feedback_shape = (2, self.max_num_reqs)
++        self.cooldown = torch.zeros(feedback_shape, dtype=torch.int32, device=device)
++        self.no_gain_streak = torch.zeros(
++            feedback_shape, dtype=torch.int32, device=device
++        )
++        self.no_gain_events = torch.zeros(
++            feedback_shape, dtype=torch.int32, device=device
++        )
++        self.cooldown_skips = torch.zeros(
++            feedback_shape, dtype=torch.int32, device=device
++        )
++        self.recoveries = torch.zeros(feedback_shape, dtype=torch.int32, device=device)
+         self.num_steps = 0
+ 
+     def add_request(self, req_index: int, new_req_data) -> None:
+         self.last_valid[req_index].fill_(0)
+         self.last_buckets[req_index].fill_(-1)
+         self.last_use_suffix[req_index].fill_(False)
++        if self.no_gain_cooldown > 0:
++            self.cooldown[:, req_index].zero_()
++            self.no_gain_streak[:, req_index].zero_()
+ 
+     def on_requests_finished_with_lengths(
          self,
          finished_req_ids: "Iterable[str]",
          final_token_lengths: dict[str, int],
@@ -1114,15 +1503,77 @@ index 25942fc2aa..5fd7d287b1 100644
          )
  
      def reset_state(self) -> None:
-@@ -258,6 +262,7 @@ class SuffixSplice:
+@@ -258,6 +341,11 @@ class SuffixSplice:
          self.last_buckets.fill_(-1)
          self.last_valid.zero_()
          self.num_steps = 0
-+        self.tail_skips = 0
++        self.cooldown.zero_()
++        self.no_gain_streak.zero_()
++        self.no_gain_events.zero_()
++        self.cooldown_skips.zero_()
++        self.recoveries.zero_()
  
      def prepare_propose(
          self,
-@@ -362,10 +367,17 @@ class SuffixSplice:
+@@ -280,6 +368,22 @@ class SuffixSplice:
+                 )
+             else:
+                 structured_mask.fill_(True)
++        if self.no_gain_cooldown > 0:
++            _hybrid_feedback_gate_kernel[(num_reqs,)](
++                input_batch.idx_mapping,
++                structured_mask,
++                num_sampled,
++                self.last_use_suffix,
++                self.last_buckets,
++                self.last_valid,
++                self.cooldown,
++                self.no_gain_streak,
++                self.no_gain_events,
++                self.recoveries,
++                MAX_REQS=self.max_num_reqs,
++                PREFIX=self.prefix_len,
++                COOLDOWN_ROUNDS=self.no_gain_cooldown,
++            )
+         _hybrid_observe_kernel[(num_reqs,)](
+             input_batch.idx_mapping,
+             structured_mask,
+@@ -327,6 +431,8 @@ class SuffixSplice:
+             self.last_use_suffix,
+             self.last_buckets,
+             self.last_valid,
++            self.cooldown,
++            self.cooldown_skips,
+             MIN_MATCH=self.min_match,
+             K=k,
+             STATS_K=self.num_speculative_steps,
+@@ -335,6 +441,9 @@ class SuffixSplice:
+             QUALITY_GATE=self.min_expected is not None,
+             MIN_EXPECTED=self.min_expected or 0.0,
+             EXPLORATION_INTERVAL=self.exploration_interval,
++            COOLDOWN_ENABLED=self.no_gain_cooldown > 0,
++            IMMATURE_TRIAL_INTERVAL=self.immature_trial_interval,
++            MAX_REQS=self.max_num_reqs,
+         )
+         return self.output_drafts[: input_batch.num_reqs]
+ 
+@@ -342,11 +451,10 @@ class SuffixSplice:
+         from vllm.distributed.parallel_state import get_pcp_group
+ 
+         pcp_group = get_pcp_group()
+-        for tensor in (
+-            self.last_use_suffix,
+-            self.last_buckets,
+-            self.last_valid,
+-        ):
++        tensors = [self.last_use_suffix, self.last_buckets, self.last_valid]
++        if self.no_gain_cooldown > 0:
++            tensors.extend((self.cooldown, self.no_gain_streak))
++        for tensor in tensors:
+             pcp_group.broadcast(tensor, src=0)
+ 
+     @torch.inference_mode()
+@@ -362,7 +470,6 @@ class SuffixSplice:
              self.last_valid[input_batch.idx_mapping] = 0
              return model_drafts
          if k <= self.prefix_len:
@@ -1130,17 +1581,6 @@ index 25942fc2aa..5fd7d287b1 100644
              return self._publish(
                  input_batch, model_drafts, model_drafts, num_sampled, k
              )
-+        if self.min_active_requests > 0:
-+            active = int((~input_batch.is_prefilling_np[: input_batch.num_reqs]).sum())
-+            if active < self.min_active_requests:
-+                self.tail_skips += 1
-+                self.suffix.num_valid[: input_batch.num_reqs].zero_()
-+                return self._publish(
-+                    input_batch, model_drafts, model_drafts, num_sampled, k
-+                )
-         suffix_drafts = self.suffix.propose_hybrid(
-             input_batch,
-             num_sampled,
 diff --git a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py b/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
 index 89eacf7cde..f2ac7efc74 100644
 --- a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py

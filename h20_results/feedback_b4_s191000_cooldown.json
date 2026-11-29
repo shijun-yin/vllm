@@ -1,0 +1,709 @@
+{
+  "family": "dflash",
+  "mode": "splice",
+  "model": "/root/qwen35-9b-deploy/models/Qwen3-4B-FP8",
+  "target_revision": null,
+  "draft_revision": null,
+  "draft_model": "/root/qwen35-9b-deploy/models/Qwen3-4B-DFlash-b16",
+  "temperature": 0.8,
+  "top_p": 1.0,
+  "top_k": -1,
+  "ignore_eos": false,
+  "max_tokens": 384,
+  "prefix_len": 1,
+  "corpus_tokens": 65536,
+  "corpus_key_mode": "dual",
+  "parallel_lookup": false,
+  "no_gain_cooldown": 2,
+  "immature_trial_interval": 0,
+  "seed_base": 191000,
+  "quality_profile": null,
+  "batch_size": 4,
+  "max_model_len": 3072,
+  "gpu_memory_utilization": 0.98,
+  "num_speculative_tokens": 15,
+  "profile_stages": false,
+  "profile_host": null,
+  "native_spec_metrics": null,
+  "native_iteration_details": null,
+  "jit_verbose": null,
+  "warmup_wave": true,
+  "wsl_pin_memory": null,
+  "results": {
+    "blazedit": {
+      "ids": [
+        "blazedit-2",
+        "blazedit-7",
+        "blazedit-8",
+        "blazedit-11",
+        "blazedit-18",
+        "blazedit-21",
+        "blazedit-30",
+        "blazedit-32",
+        "blazedit-35",
+        "blazedit-36",
+        "blazedit-42",
+        "blazedit-45",
+        "blazedit-47",
+        "blazedit-53",
+        "blazedit-69",
+        "blazedit-74"
+      ],
+      "prompt_tokens": [
+        1379,
+        1064,
+        1118,
+        1751,
+        1138,
+        1409,
+        1295,
+        1146,
+        1149,
+        1428,
+        1211,
+        1082,
+        1383,
+        1319,
+        1557,
+        1341
+      ],
+      "waves": [
+        {
+          "wave": "cold",
+          "start_timestamp": 1795972218.0564919,
+          "end_timestamp": 1795972226.3114522,
+          "seconds": 8.25495971700002,
+          "output_tokens": 6144,
+          "output_tokens_per_second": 744.2798282040345,
+          "token_counts": [
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384
+          ],
+          "token_hashes": [
+            "0eeba7fceb4139350f7bd0b48cb8bd422f7edcbe64602c36ad6298cd318161d6",
+            "f884dd73e26cafcb8c8e19a74d1817ee3322ac603bc66143904e2e04f2230eb5",
+            "d5be5d8a04b895c654e7abd70febfa0cbfffe916612e06d88e33733cc7aaa80b",
+            "46d8911888ee1bab06b101289219316f2551edeeb74902b84e3184a36540dbf6",
+            "ff53578115c92fb59b913c11e5332556202be27134ddd018aab5e1fa71c41c30",
+            "d9fcff72679d2406e0e1162cfb75cc4affdc6a1da0d95132937b4e9da87348cc",
+            "ec9d54635762de0f08c7d064de6787edc96b94bdb8988d7b2a60a7d8a2eb68c7",
+            "171bf894d51fb1d0fde78fdbccfd0c9098fa9aa2d9d82ab886aa7d1e8ad6aef3",
+            "112ae1c57f57270a898e2c8169f0dc77379f64b1708dfea324a89a01892736f0",
+            "6e17d8bf8247784cc954721277747ec2f34d4a62b8ec686976b429da95ae3eec",
+            "cb974e4bdd3ba1c83740d7a85d208bd3aabc607bbe9d5813cb4b095fdfaec6d7",
+            "cb802925dc3b68565c2ba7cb3801442eb560d76fb774136ff62ff98665215990",
+            "95c70e0a66f9f0f2843f85eb6f99429afd1530000a6a777607d38efc131b2002",
+            "67693ae60ea9a0aa6898271b095ec4137d59fe9d7dd76a9a40d492b5180e07b7",
+            "c0bb26d62d34da23f2c1e5d35200047fe9b35f4899b5fe1ce899c5d6bf71dc3e",
+            "c779cf9c8e9c357b85d132ea80532cf6dc19f5ead3fa7d5e2fe1dee453372a6e"
+          ],
+          "finish_reasons": {
+            "length": 16
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 5427,
+            "vllm:spec_decode_num_draft_tokens": 11880,
+            "vllm:spec_decode_num_drafts": 792
+          },
+          "accepted_per_draft": 6.8522727272727275,
+          "draft_token_acceptance": 0.45681818181818185
+        },
+        {
+          "wave": "hot-1",
+          "start_timestamp": 1795972226.3148124,
+          "end_timestamp": 1795972233.8517315,
+          "seconds": 7.5369184579999455,
+          "output_tokens": 6144,
+          "output_tokens_per_second": 815.1872723896258,
+          "token_counts": [
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384
+          ],
+          "token_hashes": [
+            "beb0db8dff6c6d87765b7a23d0582099436971dd63b04ebb5021cda23ab70f2a",
+            "f884dd73e26cafcb8c8e19a74d1817ee3322ac603bc66143904e2e04f2230eb5",
+            "588ac890d56b88c337e36e123157185a94aba6b36bc365c15c47256b580fc6a2",
+            "a6fb5f38369563c81ebb4dde4aead366b314d7a81a76e4a73f7198a7ce6bbdc7",
+            "f97bd7ddd12e0aed781c85f30e8d08602542052d765b4dc9c7a52168c8561109",
+            "c66830473b73e2c23d2bc2316597d9e487804f534d4155831b0d0b12881c1606",
+            "6ba44017856c32b098a1c28b8597ded3f1588f4972f5d4c78314d420662406d9",
+            "171bf894d51fb1d0fde78fdbccfd0c9098fa9aa2d9d82ab886aa7d1e8ad6aef3",
+            "df66b1d3585dcfac8feb2c4e81ad74c6573832a9f631259861b6e3d3282085fd",
+            "6e17d8bf8247784cc954721277747ec2f34d4a62b8ec686976b429da95ae3eec",
+            "cb974e4bdd3ba1c83740d7a85d208bd3aabc607bbe9d5813cb4b095fdfaec6d7",
+            "ab027117e91b711a479439e90e56de2b9a77f5a74dc27e9ce33534330b5e0f66",
+            "085198c5ef113c10ad83f056a3c2095920f6502d9c8e76aa9cd211c3a2ac6e09",
+            "67693ae60ea9a0aa6898271b095ec4137d59fe9d7dd76a9a40d492b5180e07b7",
+            "f19158828fa792500a55a651038185148de1a5a0daad4072bbc727d35f739f63",
+            "3c4d01be7f843edd7e673a65fed62b7eb7e5c3cc7b4de20cb01ae16fed63e40a"
+          ],
+          "finish_reasons": {
+            "length": 16
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 5551,
+            "vllm:spec_decode_num_draft_tokens": 10170,
+            "vllm:spec_decode_num_drafts": 678
+          },
+          "accepted_per_draft": 8.187315634218288,
+          "draft_token_acceptance": 0.5458210422812193
+        },
+        {
+          "wave": "hot-2",
+          "start_timestamp": 1795972233.8548567,
+          "end_timestamp": 1795972241.1433997,
+          "seconds": 7.288542465000091,
+          "output_tokens": 6144,
+          "output_tokens_per_second": 842.966893518665,
+          "token_counts": [
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384
+          ],
+          "token_hashes": [
+            "beb0db8dff6c6d87765b7a23d0582099436971dd63b04ebb5021cda23ab70f2a",
+            "f884dd73e26cafcb8c8e19a74d1817ee3322ac603bc66143904e2e04f2230eb5",
+            "9f65256a4f5da4810e7ad7975d832397c14edce6c6ca7ee1a11575647740554f",
+            "17588449ba6f4833598f66c4825b21cfeb1a3ab0b0b7a9ea966443f90ea74772",
+            "f97bd7ddd12e0aed781c85f30e8d08602542052d765b4dc9c7a52168c8561109",
+            "16b8b6097c1c839a0aa4682cba78b571979ea1c7d5adb38f52e1880d63129b11",
+            "b3835bbbd539c3369d28105a33267c685551d1717ccc4f12789837b4f03f1e1c",
+            "171bf894d51fb1d0fde78fdbccfd0c9098fa9aa2d9d82ab886aa7d1e8ad6aef3",
+            "5654a835a5c6044387be5d95e2b97d7afb59050bb3caaf4b850aaf736f5b98c2",
+            "6e17d8bf8247784cc954721277747ec2f34d4a62b8ec686976b429da95ae3eec",
+            "cb974e4bdd3ba1c83740d7a85d208bd3aabc607bbe9d5813cb4b095fdfaec6d7",
+            "cb802925dc3b68565c2ba7cb3801442eb560d76fb774136ff62ff98665215990",
+            "4e7228c4bc30ba4eef56fa6648e18646985974018a5a559d4c1c0f3366bd1a3f",
+            "67693ae60ea9a0aa6898271b095ec4137d59fe9d7dd76a9a40d492b5180e07b7",
+            "922cacf46ecacae775e4e70dbd170d9eb95fdf55520c806026d422f41610e03e",
+            "3c4d01be7f843edd7e673a65fed62b7eb7e5c3cc7b4de20cb01ae16fed63e40a"
+          ],
+          "finish_reasons": {
+            "length": 16
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 5602,
+            "vllm:spec_decode_num_draft_tokens": 9450,
+            "vllm:spec_decode_num_drafts": 630
+          },
+          "accepted_per_draft": 8.892063492063492,
+          "draft_token_acceptance": 0.5928042328042328
+        }
+      ],
+      "hybrid_stats": {
+        "model_accepted": 12119,
+        "model_observed": 13143,
+        "suffix_accepted": 3014,
+        "suffix_observed": 3118,
+        "no_gain_events": 18,
+        "cooldown_skips": 2,
+        "recoveries": 1,
+        "no_gain_events_by_source": [
+          5,
+          13
+        ],
+        "cooldown_skips_by_source": [
+          0,
+          2
+        ],
+        "recoveries_by_source": [
+          0,
+          1
+        ]
+      }
+    },
+    "speed_coding": {
+      "ids": [
+        "ecf92ab7acf1492da70e68fcddd9d0b7",
+        "5ace1d46a306452da3c517a7a8bc2093",
+        "709706096071415b9f3bd1d558693d1f",
+        "182e7a241cd64f309a013f89f2dde604",
+        "326e163b8bc24f74abf125254d60051b",
+        "4ca88202f05d4923b0fa2dcb3b6b637a",
+        "6be05541db3a4c8f8e82169353ed6aa2",
+        "73c564f6e702456fa85e903de4824d3c",
+        "76dfa9e332124de5a5403fcf51e61050",
+        "22f088e74c284523b965617fa401840a",
+        "126235195ce847b09b1dab1507421e64",
+        "c49bd7aa449844da8c67a1bb6797314e",
+        "68a3c3535f404350a2ece3e8c62211b5",
+        "f2bf4c564d0d42a39241e98a4e6c493f",
+        "22f2c7dc2f7745e2857160543c2cf401",
+        "0daf539b787c4dccbb547330a8b4c3d7"
+      ],
+      "prompt_tokens": [
+        402,
+        40,
+        114,
+        174,
+        285,
+        106,
+        86,
+        30,
+        124,
+        221,
+        139,
+        276,
+        134,
+        169,
+        179,
+        56
+      ],
+      "waves": [
+        {
+          "wave": "cold",
+          "start_timestamp": 1795972247.6645873,
+          "end_timestamp": 1795972254.163027,
+          "seconds": 6.498438958000179,
+          "output_tokens": 6042,
+          "output_tokens_per_second": 929.7617534072148,
+          "token_counts": [
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            282
+          ],
+          "token_hashes": [
+            "7969ce2f2a72904400e3b996b3cc2e9b2ee76c60b6fc73bfcf809c63b6c19d9c",
+            "9d95ca17b73b51b619dbb82edee63d6a67cdd940d6b4c8270b2f24afc5dc78d6",
+            "b7cfdc4ad4856f6afaa04ffe1afed702720b4c3c15d7ed632a5c6811c2132903",
+            "26530a1b408772bb6d8bb3e3a12b54d398f6424535c5289110aaa6a8177e8142",
+            "10615424e72f87f839fd329a8aa5892615544c159721d4bd9142d4d8fba7f9b2",
+            "81fe796933e87e8782b5357138f0d7b89105adf64850ce52988d0c2fa53b0106",
+            "3c05781deac78e277393c2724bf8a2e4f35f2acbb2ffaeeebaec720df6cd3646",
+            "056b0ea4b8248c975ef0c77ae80f57f529afae97e03137c3cae12a75a3b90721",
+            "110e507ab5e94fc3a13dfd3e717a86e6a6706ffcf3cd3279684f4725ae930618",
+            "1c648a62e52a99ccb91cb57af1241c1c235f8eadf9fc67f022c202ce0584d7cb",
+            "c31086e252a49609294094077e5a128f6c77659fd082e83962cd5339e1b503c5",
+            "3cdd5f39135426d144dccd5dd85dbc2b3b24dbba67e70513269c6a150e895250",
+            "ee708281bfc6f7c2a9a483c25d4f38234817aa746feb9950df9c672783434e7e",
+            "673e1ef3af669d247ce985e0ef1b74c76b17962442464f1d0e51b1b5b00faeee",
+            "5479c1e1601a73f97e23cdccb420ed247578ac695d43f3a1ae62b72e732fb97a",
+            "ee3df9478a66cff5f77ead83ed4b458d36913e112489165fc98d12a5962f2ec6"
+          ],
+          "finish_reasons": {
+            "length": 15,
+            "stop": 1
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 4974,
+            "vllm:spec_decode_num_draft_tokens": 16755,
+            "vllm:spec_decode_num_drafts": 1117
+          },
+          "accepted_per_draft": 4.452999104744852,
+          "draft_token_acceptance": 0.29686660698299017
+        },
+        {
+          "wave": "hot-1",
+          "start_timestamp": 1795972254.1665077,
+          "end_timestamp": 1795972260.2999961,
+          "seconds": 6.133488007999858,
+          "output_tokens": 6009,
+          "output_tokens_per_second": 979.7035540238296,
+          "token_counts": [
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            351,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            282
+          ],
+          "token_hashes": [
+            "6b1685163a4b8b08af3e482d26a5152cdcfbf51c3cc1b65fdb70465704667836",
+            "99c854bbb2fd440fd48a8508fdbf4759857516515684745be0b7ecb812dacf16",
+            "a92a6af0c39ec36a45686d794108237aed01924d1f5a4a16e1074569b66e7eea",
+            "95d22855a110ff3365e0e90c781e732c5ca02f89e4e922335a8a536a9bd35d01",
+            "c08bd1cbb4d305904d6449dd1f2cb3752cc1405b01a9ebc7d950fd2346cfffd6",
+            "3da6ca0de23d93934870d35ede7a78afbd30ceae4e2730d9b5dfbe69cd1fa8d9",
+            "985194158a83ab86235f016fc05e391fbba91a8904d56a986bd922277cbdf588",
+            "43c3e8e2866c441689bbae33091043fe7bf18f1cab423d6db907a7c05569830a",
+            "4276d1b8c88b4cbc9974332fd1003e97c3f0189e444535d962d7593ba949c5e7",
+            "0f527fad51b17d121e1ded34ba0832bf8a6ef77705c44e4ad642f27898636103",
+            "4cab06eff63d7396e4091eb55c83e581a5c3344ba101ed42864b8ff1376bc127",
+            "6e86c3ebe867e5a817f6b7f01580e18b7e7ebb36634c4399f4f8df5e153eccfb",
+            "509ac153d261ec1f9a7cedcc868a3a733d4e38174fdce5ed86921df364caf1c9",
+            "eee45bff2d50c57b9d3272e69f238d2c95fed7f7f6bb93b27eadc1c45cdbb635",
+            "5295556a0a3c10652b156623be6f821451645282090f4965f032ce5bc730d641",
+            "ee3df9478a66cff5f77ead83ed4b458d36913e112489165fc98d12a5962f2ec6"
+          ],
+          "finish_reasons": {
+            "length": 14,
+            "stop": 2
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 5025,
+            "vllm:spec_decode_num_draft_tokens": 15885,
+            "vllm:spec_decode_num_drafts": 1059
+          },
+          "accepted_per_draft": 4.745042492917847,
+          "draft_token_acceptance": 0.31633616619452315
+        },
+        {
+          "wave": "hot-2",
+          "start_timestamp": 1795972260.3030653,
+          "end_timestamp": 1795972266.3777153,
+          "seconds": 6.07464948400002,
+          "output_tokens": 6006,
+          "output_tokens_per_second": 988.6990213705606,
+          "token_counts": [
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            353,
+            384,
+            378,
+            384,
+            384,
+            384,
+            384,
+            384,
+            384,
+            283
+          ],
+          "token_hashes": [
+            "e707dd0a680002174367db55d27a4cd2ae6c20af6956e210d61ae15b21bc4c94",
+            "50c20d20530b69e37d7a8183c51c42d3f47a1abb1879e9646c56528aaaec3706",
+            "17954e0929cd693757bd5a487e885b1b67ded07237d031e1734178fe98a0a8aa",
+            "77366bec1b4f798f4e9e1fd65809812445d91f08b278d2c74aee8ccd717e6020",
+            "eb0a085f1693890fec584000ac910588ccfd4643e923e054b2d90deeb0b16bfd",
+            "e13d9a4170560c76ec07a546a9c79e244dd198b27c9ffab7c60de61302fd7d20",
+            "890d6d292709e5be809e55e97091905a7fb62a2ae5c2aa9f3dd2e0f1dcab7f05",
+            "d05453414a48d5a4f6a57e15fa632823e3ee87538d9de16a835fdb46e41de5be",
+            "f3d339b7465b4023f8233fbb9feeb2162bb0546ac921f0c9188da7cbe6373a0a",
+            "829e4ec195d58b1238f21163352a3f2e6351066d1590a6cfd80c1d7220709310",
+            "c0ac29629858a09764b68d56dcd1af3ee5df801ce737e0e7fc16281105cde845",
+            "cbbcb552c88c894c75186c464694f7c30df8664153d9fbcc92d5e35d7eb020d7",
+            "d0f482adde2666f43e8591a767102b96860cf78e9d4925b5e0df3914a5f652fc",
+            "bade4c6bb9e18c4431fa498dabdb329adc436d47f2d761076ab092242c452697",
+            "3d953f6ec46d31595d25d5418ce83fbbe41ef93b80705d48382db1662d9d3312",
+            "7100b3eda3777dfdb380e7a98ce61c3f6ac87d2b6092747aa1eea0ce146cb2d9"
+          ],
+          "finish_reasons": {
+            "length": 13,
+            "stop": 3
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 4985,
+            "vllm:spec_decode_num_draft_tokens": 15915,
+            "vllm:spec_decode_num_drafts": 1061
+          },
+          "accepted_per_draft": 4.698397737983035,
+          "draft_token_acceptance": 0.3132265158655357
+        }
+      ],
+      "hybrid_stats": {
+        "model_accepted": 6115,
+        "model_observed": 6908,
+        "suffix_accepted": 992,
+        "suffix_observed": 1114,
+        "no_gain_events": 34,
+        "cooldown_skips": 3,
+        "recoveries": 1,
+        "no_gain_events_by_source": [
+          10,
+          24
+        ],
+        "cooldown_skips_by_source": [
+          2,
+          1
+        ],
+        "recoveries_by_source": [
+          0,
+          1
+        ]
+      }
+    },
+    "speed_rag": {
+      "ids": [
+        "a0c7dfed9d6142bc91b3ce1fef2930ed",
+        "8e4d92f78d17492f8f86b2459cfb3c87",
+        "d36a9c0d6ca141bca508334ee0fd8a5e",
+        "5f0a15a8bc854d5fba26751eee4dac03",
+        "9807e96e75b64fa1ab39dd7f5753c126",
+        "8a4f1370bc814d65b7127cd265574067",
+        "dfcfc5138c654f90b827014cd10fbd49",
+        "a66255bdfc904a1e82a95d29a9db13d1",
+        "6799f966c4e24422b7efdd705a5ab21c",
+        "bf804731358c47e8888dae6144b9311f",
+        "7704487c48cc4bcf85c112a3c8fe3a38",
+        "025ad33d686a4b14ad6021cc041a400c",
+        "7ddae1ad89d246d7aeac324973523fef",
+        "0c12db672870460582dd7fe4321bcc09",
+        "87791f973349454392b3f0f17a09b88c",
+        "25d368ee28ee4eb8aa7b3879636043f2"
+      ],
+      "prompt_tokens": [
+        641,
+        776,
+        682,
+        685,
+        855,
+        715,
+        778,
+        692,
+        762,
+        748,
+        789,
+        744,
+        761,
+        157,
+        184,
+        725
+      ],
+      "waves": [
+        {
+          "wave": "cold",
+          "start_timestamp": 1795972272.9476767,
+          "end_timestamp": 1795972279.4752822,
+          "seconds": 6.527605045999962,
+          "output_tokens": 2510,
+          "output_tokens_per_second": 384.5208131178368,
+          "token_counts": [
+            375,
+            64,
+            84,
+            384,
+            83,
+            384,
+            78,
+            296,
+            110,
+            91,
+            11,
+            213,
+            96,
+            57,
+            14,
+            170
+          ],
+          "token_hashes": [
+            "230013f997c87bdd283789d1d005a9b470a57b31089ff9ee1101f0702630e041",
+            "283ff87fe8b8615b4ae1615342b33cf73616d375f1802b542330f654931f1ca8",
+            "a696054f4abea59090e1336e10e2764e1c82617edf867b04ac7f7adbb92af662",
+            "e9cd6f154b522349327f64a8444514313809af9cb90fea82287d419bf3ac701c",
+            "ea287f84a5fdd80d575c48a6c04983031f083250aaef68f7cede68a5a215c053",
+            "3c8a9943de0544c860d7cad3f18331cda3e2c7b697742b8d9bffd2ec69644d74",
+            "52e427c08783f0be0ff1a4e85b3be64781549b0931b6ff2fecc3a87265442ff4",
+            "18e8d981ef524c0c73be734e986fe820d12713befe3af88d5f13b0cb69626994",
+            "920e6ec808e496900ce437c7f9aa94ebcf44e4ced304fbbecb9e6a15093908b0",
+            "1fb823257cb61c8a18a46c32894e5e03cc247e74874731333009131d336f71c9",
+            "40e44d26f3fa2e9eaca749aef29fa8a225e600ca8dd454dbd28df925004335ff",
+            "78bb331608556eabc09efe0bdebe13a8c79f7ad8e7630ea029867d4f73ce65dc",
+            "82d6d140f9b3d7f19834f868ac3fb8876e93d54247e9161bef472a4c8ad64fee",
+            "23397d63604650c9ded7b6bf69b63b5bf1635a737aab3edc5b625122a33e0272",
+            "1a5931c22e155fdb0ee0896b4fc460cfb17c9e58faddaf2e5c1360ffe2675dad",
+            "969a9aadb26513eac9608970254d998ba4b1da4b9dc59787a323e0c455b9324c"
+          ],
+          "finish_reasons": {
+            "stop": 14,
+            "length": 2
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 1687,
+            "vllm:spec_decode_num_draft_tokens": 12345,
+            "vllm:spec_decode_num_drafts": 823
+          },
+          "accepted_per_draft": 2.0498177399756985,
+          "draft_token_acceptance": 0.1366545159983799
+        },
+        {
+          "wave": "hot-1",
+          "start_timestamp": 1795972279.478698,
+          "end_timestamp": 1795972285.702947,
+          "seconds": 6.2242483349998565,
+          "output_tokens": 2590,
+          "output_tokens_per_second": 416.11450260364006,
+          "token_counts": [
+            384,
+            64,
+            69,
+            384,
+            83,
+            384,
+            78,
+            315,
+            104,
+            91,
+            11,
+            315,
+            96,
+            57,
+            14,
+            141
+          ],
+          "token_hashes": [
+            "0f29baf11473e0e092c485aca65df9e36a8c2aa33641aedcbe3add9cd11ae1a7",
+            "283ff87fe8b8615b4ae1615342b33cf73616d375f1802b542330f654931f1ca8",
+            "6301a7f329ab54eaa26d8f566399cb6ae1b21dc7f535de41cda7604584b3da3f",
+            "11c5a51effb8a7dc34a8c94b7f6ec1c8be98ad83cfa9fa06e691b2525544b92e",
+            "ea287f84a5fdd80d575c48a6c04983031f083250aaef68f7cede68a5a215c053",
+            "d9f3b0c8f70a1b6811e97cfe6fd950351326aced2e265310dd581808802fe9a8",
+            "38dbfbc1a8b1d68a25ee4079c12466c38443a4b604bb8e4163dd54051dda434f",
+            "3af9411765b826f0443ad83c1fb908fc90a81325249ba3b7d39f12c4d44c5ab2",
+            "2df2245238492d4d81532b4a23c8ac0580d8f54d20e533752bea921672ae9f76",
+            "1fb823257cb61c8a18a46c32894e5e03cc247e74874731333009131d336f71c9",
+            "40e44d26f3fa2e9eaca749aef29fa8a225e600ca8dd454dbd28df925004335ff",
+            "d0d4c7ae63c56c93ee9df76abbdaeabc7c97d05d97e6f917a8bc3c2d054c7dc6",
+            "82d6d140f9b3d7f19834f868ac3fb8876e93d54247e9161bef472a4c8ad64fee",
+            "23397d63604650c9ded7b6bf69b63b5bf1635a737aab3edc5b625122a33e0272",
+            "1a5931c22e155fdb0ee0896b4fc460cfb17c9e58faddaf2e5c1360ffe2675dad",
+            "ac9f32afcb45f66b697faa05212464c0b73c6159f5b7538d4830bba183e0807b"
+          ],
+          "finish_reasons": {
+            "length": 3,
+            "stop": 13
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 1880,
+            "vllm:spec_decode_num_draft_tokens": 10755,
+            "vllm:spec_decode_num_drafts": 717
+          },
+          "accepted_per_draft": 2.6220362622036264,
+          "draft_token_acceptance": 0.17480241748024175
+        },
+        {
+          "wave": "hot-2",
+          "start_timestamp": 1795972285.706052,
+          "end_timestamp": 1795972291.3797295,
+          "seconds": 5.673676878000151,
+          "output_tokens": 2453,
+          "output_tokens_per_second": 432.34749753049556,
+          "token_counts": [
+            369,
+            66,
+            101,
+            384,
+            83,
+            384,
+            78,
+            213,
+            116,
+            96,
+            11,
+            203,
+            94,
+            91,
+            14,
+            150
+          ],
+          "token_hashes": [
+            "81ceb10bdf24b366231ff28be59835aace78f5e141300b9cc74329dd555f89f3",
+            "1ed54ac102c41926109663f50ae0ce9af7d61d2fbd835182b990da1c6c7958e9",
+            "e63d4ea7b0c79b72fd1cfa15116d0b48fe3202e738b9437d297378b66ea945a3",
+            "207d7b0878c9970f6f236c3e062303279f97740616600d6151295e20054a0d60",
+            "ea287f84a5fdd80d575c48a6c04983031f083250aaef68f7cede68a5a215c053",
+            "8ae1af4c7abc23bc596df9f7f24154c35b32627606f63742ee4801964ba9494b",
+            "52e427c08783f0be0ff1a4e85b3be64781549b0931b6ff2fecc3a87265442ff4",
+            "c4f86cadc47fc842d8dc5b15ad9d683e0ab180f2a76d22a000cf1d7de42320cf",
+            "a801792d91429f2664641dcd5fcbd48bef599a1de69337c29ff04fb6088090ad",
+            "065ab076aeffbbc3b1dd1483087c100b52b0661497edd01752c65a070d6641e0",
+            "40e44d26f3fa2e9eaca749aef29fa8a225e600ca8dd454dbd28df925004335ff",
+            "7d12278b6b36ef1168e76d6065897692469cca05e43f7db066143250f306bcfd",
+            "b1cf0fc29ddd04516af37ba2a2fa7d63cbfdd4b9a194b014fa0ab94b69664ba3",
+            "ce13083ce3f8c65f50d8adb1b08209260c360cea0343aa78eb3d210529603cae",
+            "1a5931c22e155fdb0ee0896b4fc460cfb17c9e58faddaf2e5c1360ffe2675dad",
+            "a268a8ff965bae519651a6bf97e0ff005c4f6dfbf213e95e179194e0ce96c58f"
+          ],
+          "finish_reasons": {
+            "stop": 14,
+            "length": 2
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_accepted_tokens": 1778,
+            "vllm:spec_decode_num_draft_tokens": 10260,
+            "vllm:spec_decode_num_drafts": 684
+          },
+          "accepted_per_draft": 2.5994152046783627,
+          "draft_token_acceptance": 0.1732943469785575
+        }
+      ],
+      "hybrid_stats": {
+        "model_accepted": 813,
+        "model_observed": 998,
+        "suffix_accepted": 1077,
+        "suffix_observed": 1227,
+        "no_gain_events": 46,
+        "cooldown_skips": 6,
+        "recoveries": 6,
+        "no_gain_events_by_source": [
+          15,
+          31
+        ],
+        "cooldown_skips_by_source": [
+          2,
+          4
+        ],
+        "recoveries_by_source": [
+          3,
+          3
+        ]
+      }
+    }
+  }
+}

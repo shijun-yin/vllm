@@ -1,0 +1,160 @@
+Running 688 items in this shard
+...........ssssss....................................................... [ 10%]
+........................................................................ [ 20%]
+....................s................................................... [ 31%]
+........................................................................ [ 41%]
+........................................................................ [ 52%]
+........................................................................ [ 62%]
+..........................................F....F........................ [ 73%]
+........................................................................ [ 83%]
+..........F............................................................. [ 94%]
+........................................                                 [100%]
+=================================== FAILURES ===================================
+___________________________ test_rope_customization ____________________________
+
+    def test_rope_customization():
+        TEST_ROPE_PARAMETERS = {
+            "rope_theta": 16_000_000.0,
+            "rope_type": "dynamic",
+            "factor": 2.0,
+        }
+        LLAMA_ROPE_PARAMETERS = {"rope_theta": 500000.0, "rope_type": "default"}
+        LONGCHAT_ROPE_PARAMETERS = {"rope_type": "linear", "factor": 8.0}
+    
+>       llama_model_config = ModelConfig("meta-llama/Meta-Llama-3-8B-Instruct")
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for ModelConfig
+E         Value error, Invalid repository ID or local directory specified: 'meta-llama/Meta-Llama-3-8B-Instruct'.
+E       Please verify the following requirements:
+E       1. Provide a valid Hugging Face repository ID.
+E       2. Specify a local directory that contains a recognized configuration file.
+E          - For Hugging Face models: ensure the presence of a 'config.json'.
+E          - For Mistral models: ensure the presence of a 'params.json'.
+E        [type=value_error, input_value=ArgsKwargs(('meta-llama/M...-Llama-3-8B-Instruct',)), input_type=ArgsKwargs]
+E           For further information visit https://errors.pydantic.dev/2.14/v/value_error
+
+tests/test_config.py:3766: ValidationError
+_______ test_is_encoder_decoder[meta-llama/Llama-3.2-1B-Instruct-False] ________
+
+model_id = 'meta-llama/Llama-3.2-1B-Instruct', is_encoder_decoder = False
+
+    @pytest.mark.parametrize(
+        ("model_id", "is_encoder_decoder"),
+        [
+            ("facebook/opt-125m", False),
+            ("openai/whisper-tiny", True),
+            ("meta-llama/Llama-3.2-1B-Instruct", False),
+        ],
+    )
+    def test_is_encoder_decoder(model_id, is_encoder_decoder):
+>       config = ModelConfig(model_id)
+                 ^^^^^^^^^^^^^^^^^^^^^
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for ModelConfig
+E         Value error, Invalid repository ID or local directory specified: 'meta-llama/Llama-3.2-1B-Instruct'.
+E       Please verify the following requirements:
+E       1. Provide a valid Hugging Face repository ID.
+E       2. Specify a local directory that contains a recognized configuration file.
+E          - For Hugging Face models: ensure the presence of a 'config.json'.
+E          - For Mistral models: ensure the presence of a 'params.json'.
+E        [type=value_error, input_value=ArgsKwargs(('meta-llama/Llama-3.2-1B-Instruct',)), input_type=ArgsKwargs]
+E           For further information visit https://errors.pydantic.dev/2.14/v/value_error
+
+tests/test_config.py:3868: ValidationError
+________________________ test_eagle_draft_model_config _________________________
+
+    def test_eagle_draft_model_config():
+        """Test that EagleDraft model config is correctly set."""
+>       target_model_config = ModelConfig("meta-llama/Meta-Llama-3-8B-Instruct")
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for ModelConfig
+E         Value error, Invalid repository ID or local directory specified: 'meta-llama/Meta-Llama-3-8B-Instruct'.
+E       Please verify the following requirements:
+E       1. Provide a valid Hugging Face repository ID.
+E       2. Specify a local directory that contains a recognized configuration file.
+E          - For Hugging Face models: ensure the presence of a 'config.json'.
+E          - For Mistral models: ensure the presence of a 'params.json'.
+E        [type=value_error, input_value=ArgsKwargs(('meta-llama/M...-Llama-3-8B-Instruct',)), input_type=ArgsKwargs]
+E           For further information visit https://errors.pydantic.dev/2.14/v/value_error
+
+tests/test_config.py:5029: ValidationError
+=============================== warnings summary ===============================
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_act_fusion.py:3504
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_act_fusion.py:3504: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/moe_w4a16_kernel.py:2893
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/moe_w4a16_kernel.py:2893: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:29
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:29: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    a_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:31
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:31: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    b_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:34
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:34: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:968
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:968: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    a_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:970
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:970: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    b_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:427
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:427: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    epi_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2391
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2391: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/cute_dsl/low_latency_blockscaled_gemm.py:103
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/cute_dsl/low_latency_blockscaled_gemm.py:103: DeprecationWarning: cutlass.utils.smem_allocator.get_smem_capacity_in_bytes is deprecated; use cutlass.memory.get_smem_capacity_in_bytes instead. It will be removed in a future release.
+    _SMEM_CAPACITY_BYTES = cutlass.utils.get_smem_capacity_in_bytes("sm_100")
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_rubin.py:218
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_rubin.py:218: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95: DeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/collective_store_tma.py:6
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/collective_store_tma.py:6: DeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55: DeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+
+../../../../../../root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/cute_dsl/availability.py:136
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/flashinfer/cute_dsl/availability.py:136: DeprecationWarning: Arch from arch.py is deprecated. Use Arch from enums.py instead.
+    from cutlass.base_dsl.arch import Arch
+
+tests/test_config.py::test_moe_model_detection[RedHatAI/Qwen3-8B-speculator.eagle3-False]
+tests/test_config.py::test_is_quantized[RedHatAI/Qwen3-8B-speculator.eagle3-False]
+tests/test_config.py::test_is_chunked_prefill_supported[internlm/internlm2-1_8b-reward-decoder-True-Pooling models with causal attn and LAST/ALL pooling support chunked prefill.]
+tests/test_config.py::test_is_prefix_caching_supported[internlm/internlm2-1_8b-reward-decoder-True-Pooling models with causal attn and LAST/ALL pooling support prefix caching.]
+tests/test_config.py::test_vllm_config_defaults[RedHatAI/Qwen3-8B-speculator.eagle3-compilation_config5-2]
+tests/test_config.py::test_vllm_config_defaults[RedHatAI/Qwen3-8B-speculator.eagle3-compilation_config6-0]
+tests/test_config.py::test_vllm_config_defaults[RedHatAI/Qwen3-8B-speculator.eagle3-compilation_config7-1]
+tests/test_config.py::test_vllm_config_defaults[RedHatAI/Qwen3-8B-speculator.eagle3-compilation_config8-2]
+tests/test_config.py::test_vllm_config_defaults[RedHatAI/Qwen3-8B-speculator.eagle3-compilation_config9-3]
+  /root/qwen35-9b-deploy/.venv-local/lib/python3.12/site-packages/transformers/configuration_utils.py:726: FutureWarning: `rope_scaling` is deprecated and will be removed in a future version. Set `rope_parameters` instead, with `rope_type` and `rope_theta` included.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_config.py::test_rope_customization - pydantic_core._pydanti...
+FAILED tests/test_config.py::test_is_encoder_decoder[meta-llama/Llama-3.2-1B-Instruct-False]
+FAILED tests/test_config.py::test_eagle_draft_model_config - pydantic_core._p...
+3 failed, 678 passed, 7 skipped, 26 warnings in 280.78s (0:04:40)

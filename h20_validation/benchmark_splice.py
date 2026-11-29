@@ -395,12 +395,20 @@ class SpecStateExtension:
         splice = self.model_runner.splice
         if splice is None:
             return None
+        no_gain_events = splice.no_gain_events.sum(dim=1).cpu().tolist()
+        cooldown_skips = splice.cooldown_skips.sum(dim=1).cpu().tolist()
+        recoveries = splice.recoveries.sum(dim=1).cpu().tolist()
         return {
             "model_accepted": int(splice.model_stats[..., 0].sum().item()),
             "model_observed": int(splice.model_stats[..., 1].sum().item()),
             "suffix_accepted": int(splice.suffix_stats[..., 0].sum().item()),
             "suffix_observed": int(splice.suffix_stats[..., 1].sum().item()),
-            "tail_skips": splice.tail_skips,
+            "no_gain_events": sum(no_gain_events),
+            "cooldown_skips": sum(cooldown_skips),
+            "recoveries": sum(recoveries),
+            "no_gain_events_by_source": no_gain_events,
+            "cooldown_skips_by_source": cooldown_skips,
+            "recoveries_by_source": recoveries,
         }
 
     def enable_stage_profile(self, record_events=True):
@@ -526,7 +534,7 @@ def run_wave(llm, prompts, wave, args):
             temperature=args.temperature,
             top_p=args.top_p,
             top_k=args.top_k,
-            seed=91000 + index,
+            seed=args.seed_base + index,
             max_tokens=args.max_tokens,
             ignore_eos=args.ignore_eos,
         )
@@ -633,7 +641,9 @@ def main():
         default="dual",
     )
     parser.add_argument("--parallel-lookup", action="store_true")
-    parser.add_argument("--min-active-requests", type=int, default=0)
+    parser.add_argument("--no-gain-cooldown", type=int, default=0)
+    parser.add_argument("--immature-trial-interval", type=int, default=0)
+    parser.add_argument("--seed-base", type=int, default=91000)
     parser.add_argument("--quality-profile", action="store_true")
     parser.add_argument("--target-model")
     parser.add_argument("--draft-model")
@@ -713,7 +723,8 @@ def main():
                 suffix_hybrid_prefix_length=args.prefix_len,
                 suffix_hybrid_min_match_length=4,
                 suffix_hybrid_parallel_lookup=args.parallel_lookup,
-                suffix_hybrid_min_active_requests=args.min_active_requests,
+                suffix_hybrid_no_gain_cooldown=args.no_gain_cooldown,
+                suffix_hybrid_immature_trial_interval=args.immature_trial_interval,
             )
             if args.corpus_key_mode != "dual":
                 spec["suffix_hybrid_corpus_key_mode"] = args.corpus_key_mode
@@ -781,7 +792,9 @@ def main():
         "corpus_tokens": args.corpus_tokens,
         "corpus_key_mode": args.corpus_key_mode,
         "parallel_lookup": args.parallel_lookup,
-        "min_active_requests": args.min_active_requests,
+        "no_gain_cooldown": args.no_gain_cooldown,
+        "immature_trial_interval": args.immature_trial_interval,
+        "seed_base": args.seed_base,
         "quality_profile": args.quality_profile or None,
         "batch_size": args.batch_size,
         "max_model_len": args.max_model_len,

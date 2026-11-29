@@ -275,7 +275,9 @@ async 851 个事件，accepted/rejected 对 native 和 target 的 logprob 中位
 性能原始文件以 `opt_pair1_`、`opt_pair2_` 为前缀。双流零重叠、顺序/fused 诊断和
 候选质量统计以 `opt_smoke_` 为前缀保存；带诊断的轨迹及时间不作为性能结论。
 
-### 最小尾批回退实验
+### 最小尾批回退实验（历史记录）
+
+当前实现已移除该 BS 决策门控；下文仅保留当时的实验口径和结果，不代表现用配置。
 
 `suffix_hybrid_min_active_requests` 默认 0。大于 0 时，实际解码行数低于阈值便清空本轮
 候选资格并走原生发布和反馈路径，不改变 K、候选规则或验证。小规模 `min_active=2`
@@ -297,6 +299,76 @@ Hot-1 较小。Blazedit 基本持平，RAG 连续小幅回退且接受量下降�
 
 原始文件为 `tail_pair1_default.*`、`tail_pair1_min2.*`、`tail_pair2_min2.*`、
 `tail_pair2_default.*` 和 `tail_smoke_min2.*`。
+
+### 按实际接受反馈的试探、止损和恢复
+
+代码提交为 `ce42f14f414a19ed32b231c936f3df5ee6c1f6d1`。当前实现移除了上节的 BS
+决策门控，改为两个互相独立、默认关闭的实验选项：
+
+- `suffix_hybrid_no_gain_cooldown=N`：保留前缀已被接受、替换段零接受的 suffix 试探
+  连续出现两次后，对应请求槽位和来源执行恰好 N 个原生发布轮次，再允许试探。
+  本地与 corpus 的连续计数、冷却和恢复相互独立；前缀本身被拒绝不计为无收益。
+- `suffix_hybrid_immature_trial_interval=N`：仅把未成熟历史的乐观 suffix 试探限制为
+  每 N 步一次，成熟后的模型/suffix 比较不变，不叠加冷却策略。
+
+`no_gain_events`、`cooldown_skips` 和 `recoveries` 按请求槽位及来源维护，并在 JSON
+中保存总数和 `*_by_source`。累计诊断计数不会因槽位复用而清零；新请求只重置其冷却和
+连续无收益状态。反馈按 `idx_mapping` 读取请求槽位元数据，避免 batch 重排错归因。
+默认 `N=0` 时不运行新增反馈 kernel，也不执行新请求的冷却状态清理。default JSON 中
+这些计数为零表示仪器未启用，不表示没有发生无收益。
+
+最终 suffix/hybrid 回归为 `51 passed in 23.57s`，覆盖非零请求槽位、来源隔离、恰好
+两轮原生发布、恢复、槽位复用和未成熟探索间隔。最终真实换尾 R4 分别运行：
+
+- sync：`1 passed in 130.72s`，2025 个事件、282 次无收益、1 次冷却跳过；
+- async：`1 passed in 153.18s`，2790 个事件、412 次无收益、4 次冷却跳过、1 次恢复。
+
+两组 accepted/rejected 位置相对 native 和 target 的 logprob 中位绝对误差均为 0.0。
+原始文件为 `feedback_kernel_final.log`、`feedback_r4_sync_final.log` 和
+`feedback_r4_async_final.log`。早期外部游戏占用导致的一次异步启动 OOM 不作为功能
+失败；释放 GPU 后得到以上独立最终日志。配置套件为 `678 passed, 7 skipped`，另有
+3 个离线环境缺少指定 Llama 仓库的既有环境失败，与本次配置字段无关，详见
+`feedback_config.log`。
+
+B1 使用与 B4 相同的 seed=91000、三类各 16 条请求和两轮 hot，只作为单请求可用性及
+单组观察，不作为多 seed 收益证明。三类冷却组的 `suffix_observed` 均大于零，未永久
+退回原生。
+
+| B1 负载 | Default tok/s | Cooldown=2 tok/s | 变化 | AL default → cooldown | Skips / recoveries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Blazedit | 430.44 | 429.02 | −0.33% | 8.560 → 8.736 | 0 / 1 |
+| SPEED Coding | 333.40 | 343.71 | +3.09% | 4.350 → 4.652 | 12 / 8 |
+| SPEED RAG | 194.23 | 188.59 | −2.90% | 2.598 → 2.569 | 2 / 1 |
+
+B4 使用标准 DFlash、K=15、j=1、64K corpus、temperature=0.8、自然 EOS，每个数据集
+独立预热，正式波次关闭分段打点。四个 seed 依次交换 default/cooldown 的进程顺序。
+下表每格为两轮 hot 合计输出 token 除以合计时间后的配对变化；合计列为四个进程
+总输出 token 除以总 hot 时间，AL 为四个进程 hot AL 的算术平均。
+
+| 负载 | 91000 | 191000 | 291000 | 391000 | 四 seed 合计 | AL default → cooldown |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Blazedit | +0.05% | +0.42% | −0.23% | −0.01% | **+0.07%** | 9.585 → 9.604 |
+| SPEED Coding | −5.29% | +0.20% | −0.61% | −0.13% | **−1.50%** | 4.773 → 4.693 |
+| SPEED RAG | −2.09% | −1.88% | +5.65% | +2.37% | **+0.99%** | 2.696 → 2.706 |
+
+冷却在各 seed 中确实触发，但没有形成稳定收益：Coding 只有 1/4 seed 为正且合计
+接受量下降；RAG 只有 2/4 seed 为正，合计变化低于预设约 2% 波动门槛；Blazedit
+基本持平。因此该机制只保留为默认关闭的实验选项，不设为正式默认策略。B1 Coding
+单组正收益不能替代上述 B4 多 seed 结论。
+
+独立未成熟探索消融不启用冷却，使用 seed=91000：
+
+| 负载 | Default tok/s | Interval=2 tok/s | 变化 | AL default → interval2 |
+| --- | ---: | ---: | ---: | ---: |
+| Blazedit | 932.62 | 928.89 | −0.40% | 10.355 → 10.523 |
+| SPEED Coding | 991.53 | 980.66 | −1.10% | 4.804 → 4.816 |
+| SPEED RAG | 436.90 | 431.06 | −1.34% | 2.537 → 2.428 |
+
+三类均未显示收益，RAG 接受量下降，默认继续保持原来的乐观探索。性能原始文件前缀为
+`feedback_b1_`、`feedback_b4_s`，独立消融文件为 `feedback_interval_default.*` 和
+`feedback_interval2.*`；计数包含 cold 与 hot 波次，吞吐及 AL 只按 hot 计算。
+以上结果限于本地 RTX 4070，不能外推到 H20、高并发或
+PP/PCP；这些设备覆盖仍待独立完成。
 
 ## 文件
 

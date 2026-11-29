@@ -90,8 +90,11 @@ Python 前对 pure/splice 同时设置 `VLLM_WSL2_ENABLE_PIN_MEMORY=1`；JSON �
 原点，JSON 的 `overlap_ms` 报告阶段区间的真实交集；区间存在嵌套，不能求和当整波时间。
 事件创建和 Python 包装本身有开销，所以分段结果只用于归因，最终吞吐需关闭该开关重跑。
 `--parallel-lookup` 显式启用本地扫描与 corpus 查询的单 launch 并行；默认使用顺序路径。
-`--min-active-requests N` 在实际解码行数少于 N 时跳过 suffix 查询并发布原生草稿，
-默认 0 关闭；JSON 的 `tail_skips` 用于确认回退确实发生。
+`--no-gain-cooldown N` 在连续两次替换段零接受后，让对应请求/来源回退原生 N 轮再试探，
+默认 0 关闭；`no_gain_events`、`cooldown_skips`、`recoveries` 累计记录止损和恢复，槽位复用不清零，
+JSON 同时保存 `*_by_source` 的本地/corpus 分来源计数。
+`--immature-trial-interval N` 独立限制未成熟 suffix 试探为每 N 步一次，0 保持默认探索。
+`--seed-base` 用于多 seed 对照。
 `--quality-profile` 按匹配深度和首个分叉位置记录候选接受量上下界，正数表示 splice
 相对原生更优、负数表示更差；无法确定的纠正路径形成上下界。该模式含额外主机同步，
 只用于质量诊断，不能用于吞吐验收。`--profile-host` 只记录 host 区间、调用间隙和批次形状，不创建 CUDA
