@@ -400,6 +400,7 @@ class SpecStateExtension:
             "model_observed": int(splice.model_stats[..., 1].sum().item()),
             "suffix_accepted": int(splice.suffix_stats[..., 0].sum().item()),
             "suffix_observed": int(splice.suffix_stats[..., 1].sum().item()),
+            "tail_skips": splice.tail_skips,
         }
 
     def enable_stage_profile(self, record_events=True):
@@ -632,6 +633,7 @@ def main():
         default="dual",
     )
     parser.add_argument("--parallel-lookup", action="store_true")
+    parser.add_argument("--min-active-requests", type=int, default=0)
     parser.add_argument("--quality-profile", action="store_true")
     parser.add_argument("--target-model")
     parser.add_argument("--draft-model")
@@ -711,6 +713,7 @@ def main():
                 suffix_hybrid_prefix_length=args.prefix_len,
                 suffix_hybrid_min_match_length=4,
                 suffix_hybrid_parallel_lookup=args.parallel_lookup,
+                suffix_hybrid_min_active_requests=args.min_active_requests,
             )
             if args.corpus_key_mode != "dual":
                 spec["suffix_hybrid_corpus_key_mode"] = args.corpus_key_mode
@@ -778,6 +781,7 @@ def main():
         "corpus_tokens": args.corpus_tokens,
         "corpus_key_mode": args.corpus_key_mode,
         "parallel_lookup": args.parallel_lookup,
+        "min_active_requests": args.min_active_requests,
         "quality_profile": args.quality_profile or None,
         "batch_size": args.batch_size,
         "max_model_len": args.max_model_len,

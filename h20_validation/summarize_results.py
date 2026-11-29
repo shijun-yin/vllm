@@ -59,6 +59,7 @@ def main():
         "num_speculative_tokens",
         "corpus_key_mode",
         "parallel_lookup",
+        "min_active_requests",
         "quality_profile",
         "temperature",
         "top_p",

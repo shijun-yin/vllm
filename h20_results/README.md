@@ -275,6 +275,29 @@ async 851 个事件，accepted/rejected 对 native 和 target 的 logprob 中位
 性能原始文件以 `opt_pair1_`、`opt_pair2_` 为前缀。双流零重叠、顺序/fused 诊断和
 候选质量统计以 `opt_smoke_` 为前缀保存；带诊断的轨迹及时间不作为性能结论。
 
+### 最小尾批回退实验
+
+`suffix_hybrid_min_active_requests` 默认 0。大于 0 时，实际解码行数低于阈值便清空本轮
+候选资格并走原生发布和反馈路径，不改变 K、候选规则或验证。小规模 `min_active=2`
+冒烟实际触发 17 次尾批回退，现有 48 项 kernel 回归通过。带真实回退断言的 R4
+sync/async 为 `2 passed in 230.99s`，sync 387、async 850 个事件，logprob 中位误差均为
+0，原始日志为 `tail_r4_sync_async.log`。两组无打点交替对照如下，
+AL 为两轮 hot 的平均接受量，tail skips 包含 cold 和两个 hot 波次。
+
+| 数据集 | Default 两轮 tok/s | min_active=2 两轮 tok/s | 两轮变化 | AL default → min2 | Tail skips |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Blazedit | 939.86 / 943.25 | 948.02 / 943.80 | +0.87% / +0.06% | 10.552 → 10.508 | 34 |
+| SPEED Coding | 966.44 / 983.62 | 1011.38 / 1019.15 | +4.65% / +3.61% | 4.677 → 4.894 | 43 |
+| SPEED RAG | 434.57 / 433.55 | 431.55 / 429.64 | −0.69% / −0.90% | 2.507 → 2.485 | 49 |
+
+Default 和 min2 各自的两次输出哈希、投机计数均完全一致。Coding 两轮合计均超过预设
+2% 门槛，且接受量提高，支持作为默认关闭、按负载选择的实验方案；Hot-2 收益明显，
+Hot-1 较小。Blazedit 基本持平，RAG 连续小幅回退且接受量下降，不能全局默认启用。
+逐波符号仍有变化，以上只证明本地 B4 实验结果，不外推到 H20 或其他 batch。
+
+原始文件为 `tail_pair1_default.*`、`tail_pair1_min2.*`、`tail_pair2_min2.*`、
+`tail_pair2_default.*` 和 `tail_smoke_min2.*`。
+
 ## 文件
 
 - `environment.txt`：H20 型号、显存、系统、磁盘与代码状态。

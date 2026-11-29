@@ -1,5 +1,5 @@
 diff --git a/docs/features/speculative_decoding/README.md b/docs/features/speculative_decoding/README.md
-index 65b27f1272..753f86abe4 100644
+index 65b27f1272..5342f428fc 100644
 --- a/docs/features/speculative_decoding/README.md
 +++ b/docs/features/speculative_decoding/README.md
 @@ -117,7 +117,10 @@ feedback. Lookup scans are bounded by the current batch's history-length upper
@@ -14,7 +14,7 @@ index 65b27f1272..753f86abe4 100644
  `suffix_hybrid_min_expected_accepted` to add an expected acceptance
  threshold after the statistics mature. Counts are halved every
  `suffix_hybrid_stats_half_life` feedback steps (default 1024).
-@@ -129,7 +132,13 @@ full-length candidate and can override the expected-acceptance threshold.
+@@ -129,7 +132,16 @@ full-length candidate and can override the expected-acceptance threshold.
  `four_fallback` settings use an 8-slot 4-token specialization, optionally
  checking the 2-token table only when no valid 4-token candidate exists. They can
  change candidates and recall, so they are intended for ablation rather than a
@@ -26,6 +26,9 @@ index 65b27f1272..753f86abe4 100644
 +CUDA graph capture continue to use the sequential path. Local
 +blocks also check the three-token necessary condition before deeper matching,
 +so blocks with no surviving match stop before the fourth token check.
++`suffix_hybrid_min_active_requests` defaults to zero. When set above zero,
++batches with fewer active decode requests skip suffix lookup and publish native
++model drafts, allowing tail fallback experiments without changing verification.
  
  Splice requires greedy drafting and standard verification. It does not support
  adaptive verification, `prefill_context_kv_only`, watermarking, DBO, or
@@ -319,7 +322,7 @@ index 2b191d4b2d..ff0aba55a6 100644
  @single_gpu_only
  def test_suffix_splice_dflash2_llm_correctness(vllm_runner, max_num_seqs):
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index fa47a99f24..ce1cd67b35 100644
+index fa47a99f24..7ab8abae6e 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,15 +1,20 @@
@@ -344,8 +347,17 @@ index fa47a99f24..ce1cd67b35 100644
  from vllm.platforms import current_platform
  from vllm.sampling_params import StructuredOutputsParams
  
-@@ -129,12 +134,286 @@ class SpliceSamplingProbe:
+@@ -122,19 +127,294 @@ class SpliceSamplingProbe:
+     def read_splice_state(self):
+         splice = self.model_runner.splice
+         if splice is None:
+-            return 0, 0
++            return 0, 0, 0
+         corpus_start = splice.suffix_stats.shape[0] // 2
+         return (
+             int(splice.suffix_stats[..., 1].sum().item()),
              int(splice.suffix_stats[corpus_start:, ..., 1].sum().item()),
++            splice.tail_skips,
          )
  
 +    def enable_splice_trace(self):
@@ -632,15 +644,17 @@ index fa47a99f24..ce1cd67b35 100644
      splice_config = {
          "method": "dflash",
          "model": "z-lab/Qwen3-4B-DFlash-b16",
-@@ -146,11 +425,21 @@ def test_splice_real_switch_preserves_sampling_distribution(
+@@ -145,12 +425,23 @@ def test_splice_real_switch_preserves_sampling_distribution(
+         "suffix_hybrid_min_match_length": 2,
          "suffix_decoding_max_tree_depth": 8,
          "suffix_decoding_corpus_tokens": 65536,
-     }
++        "suffix_hybrid_min_active_requests": 2,
++    }
 +    native_config = {
 +        key: value
 +        for key, value in splice_config.items()
 +        if not key.startswith("suffix_")
-+    }
+     }
      model = "Qwen/Qwen3-4B-FP8" if current_platform.is_cuda() else "Qwen/Qwen3-4B"
 -    counts = []
 -    for config in (None, splice_config):
@@ -657,7 +671,7 @@ index fa47a99f24..ce1cd67b35 100644
              runner_kwargs["worker_extension_cls"] = f"{__name__}.SpliceSamplingProbe"
          with vllm_runner(
              model,
-@@ -164,17 +453,19 @@ def test_splice_real_switch_preserves_sampling_distribution(
+@@ -164,17 +455,19 @@ def test_splice_real_switch_preserves_sampling_distribution(
              max_num_seqs=256,
              **runner_kwargs,
          ) as runner:
@@ -679,7 +693,7 @@ index fa47a99f24..ce1cd67b35 100644
              outputs = runner.get_llm().chat(
                  [[{"role": "user", "content": "Name a random European capital."}]]
                  * num_samples,
-@@ -182,23 +473,16 @@ def test_splice_real_switch_preserves_sampling_distribution(
+@@ -182,23 +475,19 @@ def test_splice_real_switch_preserves_sampling_distribution(
                  use_tqdm=False,
                  chat_template_kwargs={"enable_thinking": False},
              )
@@ -696,11 +710,15 @@ index fa47a99f24..ce1cd67b35 100644
 -                    assert math.isfinite(logprobs[token_id].logprob)
              if config is not None:
                  assert compute_acceptance_rate(runner.get_llm().get_metrics()) > 0
+-                _, corpus_observed = runner.llm.collective_rpc("read_splice_state")[0]
 +            if mode == "splice":
-                 _, corpus_observed = runner.llm.collective_rpc("read_splice_state")[0]
++                _, corpus_observed, tail_skips = runner.llm.collective_rpc(
++                    "read_splice_state"
++                )[0]
                  assert corpus_observed > 0
 -            counts.append(Counter(first_tokens))
 -    assert_grammar_distribution_unchanged(*counts)
++                assert tail_skips > 0
 +                splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
 +            outputs_by_mode[mode] = outputs
 +    report = check_splice_affected_positions(outputs_by_mode, splice_events)
@@ -946,10 +964,10 @@ index bdd44141de..2adafbcb18 100644
 +    assert 7 not in spec.corpus
 +    assert 8 not in spec.corpus
 diff --git a/vllm/config/speculative.py b/vllm/config/speculative.py
-index 372b3ce93b..da0068fca8 100644
+index 372b3ce93b..98747a9298 100644
 --- a/vllm/config/speculative.py
 +++ b/vllm/config/speculative.py
-@@ -638,6 +638,11 @@ class SpeculativeConfig:
+@@ -638,6 +638,15 @@ class SpeculativeConfig:
      `four_fallback` checks the 2-token table only when the 4-token lookup has no
      valid candidate. Both can change candidates and are intended for ablation."""
  
@@ -958,9 +976,22 @@ index 372b3ce93b..da0068fca8 100644
 +    parallel. The original sequential path is used during CUDA graph capture and
 +    when the corpus is empty. Candidate selection is unchanged."""
 +
++    suffix_hybrid_min_active_requests: int = 0
++    """Skip suffix lookup when fewer active decode requests remain. Zero disables
++    this experimental tail fallback and preserves normal splice execution."""
++
      draft_load_config: LoadConfig | None = None
      """Load config for the draft model. If not specified, will use the load
      config from the target model."""
+@@ -1619,6 +1628,8 @@ class SpeculativeConfig:
+                 raise ValueError("suffix_hybrid_stats_half_life must be positive.")
+             if self.suffix_hybrid_exploration_interval < 0:
+                 raise ValueError("suffix_hybrid_exploration_interval must be >= 0.")
++            if self.suffix_hybrid_min_active_requests < 0:
++                raise ValueError("suffix_hybrid_min_active_requests must be >= 0.")
+             if not (0 < self.suffix_hybrid_prefix_length < self.num_speculative_tokens):
+                 raise ValueError(
+                     "suffix_hybrid_prefix_length must be positive and smaller than "
 diff --git a/vllm/v1/core/sched/output.py b/vllm/v1/core/sched/output.py
 index 1d7963233d..f9964c2aee 100644
 --- a/vllm/v1/core/sched/output.py
@@ -1049,7 +1080,7 @@ index 68c23bb6bc..994c19a344 100644
          preempted_req_ids = scheduler_output.preempted_req_ids
          if preempted_req_ids:
 diff --git a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
-index 25942fc2aa..0eb0e62002 100644
+index 25942fc2aa..5fd7d287b1 100644
 --- a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 +++ b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 @@ -127,7 +127,8 @@ def _hybrid_route_publish_kernel(
@@ -1062,7 +1093,16 @@ index 25942fc2aa..0eb0e62002 100644
          & (match_len >= MIN_MATCH)
          & prefix_valid
      )
-@@ -245,9 +246,10 @@ class SuffixSplice:
+@@ -207,6 +208,8 @@ class SuffixSplice:
+         self.min_expected = spec.suffix_hybrid_min_expected_accepted
+         self.stats_half_life = spec.suffix_hybrid_stats_half_life
+         self.exploration_interval = spec.suffix_hybrid_exploration_interval
++        self.min_active_requests = spec.suffix_hybrid_min_active_requests
++        self.tail_skips = 0
+         self.max_num_reqs = self.suffix.max_num_reqs
+         self.num_speculative_steps = spec.num_speculative_tokens
+ 
+@@ -245,9 +248,10 @@ class SuffixSplice:
          self,
          finished_req_ids: "Iterable[str]",
          final_token_lengths: dict[str, int],
@@ -1074,7 +1114,15 @@ index 25942fc2aa..0eb0e62002 100644
          )
  
      def reset_state(self) -> None:
-@@ -362,7 +364,6 @@ class SuffixSplice:
+@@ -258,6 +262,7 @@ class SuffixSplice:
+         self.last_buckets.fill_(-1)
+         self.last_valid.zero_()
+         self.num_steps = 0
++        self.tail_skips = 0
+ 
+     def prepare_propose(
+         self,
+@@ -362,10 +367,17 @@ class SuffixSplice:
              self.last_valid[input_batch.idx_mapping] = 0
              return model_drafts
          if k <= self.prefix_len:
@@ -1082,6 +1130,17 @@ index 25942fc2aa..0eb0e62002 100644
              return self._publish(
                  input_batch, model_drafts, model_drafts, num_sampled, k
              )
++        if self.min_active_requests > 0:
++            active = int((~input_batch.is_prefilling_np[: input_batch.num_reqs]).sum())
++            if active < self.min_active_requests:
++                self.tail_skips += 1
++                self.suffix.num_valid[: input_batch.num_reqs].zero_()
++                return self._publish(
++                    input_batch, model_drafts, model_drafts, num_sampled, k
++                )
+         suffix_drafts = self.suffix.propose_hybrid(
+             input_batch,
+             num_sampled,
 diff --git a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py b/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
 index 89eacf7cde..f2ac7efc74 100644
 --- a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py

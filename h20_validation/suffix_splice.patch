@@ -23,7 +23,7 @@ index 7f9a265d66..3a2921baaa 100644
        - vllm/v1/worker/gpu/sample/
        - vllm/v1/worker/gpu/spec_decode/
 diff --git a/docs/features/speculative_decoding/README.md b/docs/features/speculative_decoding/README.md
-index ddc4997ccc..753f86abe4 100644
+index ddc4997ccc..5342f428fc 100644
 --- a/docs/features/speculative_decoding/README.md
 +++ b/docs/features/speculative_decoding/README.md
 @@ -16,6 +16,7 @@ vLLM supports a variety of methods of speculative decoding. Model-based methods
@@ -34,7 +34,7 @@ index ddc4997ccc..753f86abe4 100644
  - [Hidden State Extraction](extract_hidden_states.md)
  - [Custom Speculators (Experimental)](#custom-speculators-experimental)
  - [Dynamic Speculative Decoding](dynamic_speculative_decoding.md)
-@@ -64,6 +65,96 @@ Draft sampling defaults to `greedy`; set `draft_sample_method` to
+@@ -64,6 +65,99 @@ Draft sampling defaults to `greedy`; set `draft_sample_method` to
  Set `enable_adaptive_verification` to `true` in the speculative config to
  enable [adaptive verification](adaptive_verification.md).
  
@@ -112,6 +112,9 @@ index ddc4997ccc..753f86abe4 100644
 +CUDA graph capture continue to use the sequential path. Local
 +blocks also check the three-token necessary condition before deeper matching,
 +so blocks with no surviving match stop before the fourth token check.
++`suffix_hybrid_min_active_requests` defaults to zero. When set above zero,
++batches with fewer active decode requests skip suffix lookup and publish native
++model drafts, allowing tail fallback experiments without changing verification.
 +
 +Splice requires greedy drafting and standard verification. It does not support
 +adaptive verification, `prefill_context_kv_only`, watermarking, DBO, or
@@ -817,7 +820,7 @@ index 8113a0b2cb..ff0aba55a6 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..ce1cd67b35 100644
+index 7cbe482761..7ab8abae6e 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,50 +1,54 @@
@@ -890,7 +893,7 @@ index 7cbe482761..ce1cd67b35 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +66,425 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +66,430 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -955,11 +958,12 @@ index 7cbe482761..ce1cd67b35 100644
 +    def read_splice_state(self):
 +        splice = self.model_runner.splice
 +        if splice is None:
-+            return 0, 0
++            return 0, 0, 0
 +        corpus_start = splice.suffix_stats.shape[0] // 2
 +        return (
 +            int(splice.suffix_stats[..., 1].sum().item()),
 +            int(splice.suffix_stats[corpus_start:, ..., 1].sum().item()),
++            splice.tail_skips,
 +        )
 +
 +    def enable_splice_trace(self):
@@ -1252,6 +1256,7 @@ index 7cbe482761..ce1cd67b35 100644
 +        "suffix_hybrid_min_match_length": 2,
 +        "suffix_decoding_max_tree_depth": 8,
 +        "suffix_decoding_corpus_tokens": 65536,
++        "suffix_hybrid_min_active_requests": 2,
 +    }
 +    native_config = {
 +        key: value
@@ -1304,8 +1309,11 @@ index 7cbe482761..ce1cd67b35 100644
 +            if config is not None:
 +                assert compute_acceptance_rate(runner.get_llm().get_metrics()) > 0
 +            if mode == "splice":
-+                _, corpus_observed = runner.llm.collective_rpc("read_splice_state")[0]
++                _, corpus_observed, tail_skips = runner.llm.collective_rpc(
++                    "read_splice_state"
++                )[0]
 +                assert corpus_observed > 0
++                assert tail_skips > 0
 +                splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
 +            outputs_by_mode[mode] = outputs
 +    report = check_splice_affected_positions(outputs_by_mode, splice_events)
@@ -1978,10 +1986,10 @@ index 99b1f311d6..ee2645bfa7 100644
          probe = SimpleNamespace(
              method=fields["method"],
 diff --git a/vllm/config/speculative.py b/vllm/config/speculative.py
-index 1c567e9354..da0068fca8 100644
+index 1c567e9354..98747a9298 100644
 --- a/vllm/config/speculative.py
 +++ b/vllm/config/speculative.py
-@@ -612,6 +612,37 @@ class SpeculativeConfig:
+@@ -612,6 +612,41 @@ class SpeculativeConfig:
      """Deprecated and has no effect: the GPU suffix speculator always drafts
      `num_speculative_tokens` tokens."""
  
@@ -2016,10 +2024,14 @@ index 1c567e9354..da0068fca8 100644
 +    parallel. The original sequential path is used during CUDA graph capture and
 +    when the corpus is empty. Candidate selection is unchanged."""
 +
++    suffix_hybrid_min_active_requests: int = 0
++    """Skip suffix lookup when fewer active decode requests remain. Zero disables
++    this experimental tail fallback and preserves normal splice execution."""
++
      draft_load_config: LoadConfig | None = None
      """Load config for the draft model. If not specified, will use the load
      config from the target model."""
-@@ -762,6 +793,13 @@ class SpeculativeConfig:
+@@ -762,6 +797,13 @@ class SpeculativeConfig:
              "suffix_decoding_corpus_tokens",
              "suffix_decoding_max_spec_factor",
              "suffix_decoding_min_token_prob",
@@ -2033,7 +2045,7 @@ index 1c567e9354..da0068fca8 100644
              "draft_load_config",
              "rejection_sample_method",
              "synthetic_acceptance_rates",
-@@ -1517,6 +1555,86 @@ class SpeculativeConfig:
+@@ -1517,6 +1559,88 @@ class SpeculativeConfig:
                  "materializes. Disable one of them."
              )
  
@@ -2106,6 +2118,8 @@ index 1c567e9354..da0068fca8 100644
 +                raise ValueError("suffix_hybrid_stats_half_life must be positive.")
 +            if self.suffix_hybrid_exploration_interval < 0:
 +                raise ValueError("suffix_hybrid_exploration_interval must be >= 0.")
++            if self.suffix_hybrid_min_active_requests < 0:
++                raise ValueError("suffix_hybrid_min_active_requests must be >= 0.")
 +            if not (0 < self.suffix_hybrid_prefix_length < self.num_speculative_tokens):
 +                raise ValueError(
 +                    "suffix_hybrid_prefix_length must be positive and smaller than "
@@ -2401,10 +2415,10 @@ index 0000000000..208f01a7cb
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 diff --git a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 new file mode 100644
-index 0000000000..0eb0e62002
+index 0000000000..5fd7d287b1
 --- /dev/null
 +++ b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,390 @@
 +# SPDX-License-Identifier: Apache-2.0
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 +
@@ -2615,6 +2629,8 @@ index 0000000000..0eb0e62002
 +        self.min_expected = spec.suffix_hybrid_min_expected_accepted
 +        self.stats_half_life = spec.suffix_hybrid_stats_half_life
 +        self.exploration_interval = spec.suffix_hybrid_exploration_interval
++        self.min_active_requests = spec.suffix_hybrid_min_active_requests
++        self.tail_skips = 0
 +        self.max_num_reqs = self.suffix.max_num_reqs
 +        self.num_speculative_steps = spec.num_speculative_tokens
 +
@@ -2667,6 +2683,7 @@ index 0000000000..0eb0e62002
 +        self.last_buckets.fill_(-1)
 +        self.last_valid.zero_()
 +        self.num_steps = 0
++        self.tail_skips = 0
 +
 +    def prepare_propose(
 +        self,
@@ -2774,6 +2791,14 @@ index 0000000000..0eb0e62002
 +            return self._publish(
 +                input_batch, model_drafts, model_drafts, num_sampled, k
 +            )
++        if self.min_active_requests > 0:
++            active = int((~input_batch.is_prefilling_np[: input_batch.num_reqs]).sum())
++            if active < self.min_active_requests:
++                self.tail_skips += 1
++                self.suffix.num_valid[: input_batch.num_reqs].zero_()
++                return self._publish(
++                    input_batch, model_drafts, model_drafts, num_sampled, k
++                )
 +        suffix_drafts = self.suffix.propose_hybrid(
 +            input_batch,
 +            num_sampled,
