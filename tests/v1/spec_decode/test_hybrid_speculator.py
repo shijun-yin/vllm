@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
+from types import SimpleNamespace
+
 import pytest
 import torch
 
 from tests.v1.spec_decode.test_suffix_speculator import _make, _propose, _set
 from vllm.platforms import current_platform
 from vllm.v1.worker.gpu.spec_decode.hybrid.speculator import (
+    SuffixSplice,
+    _hybrid_feedback_gate_kernel,
     _hybrid_observe_kernel,
     _hybrid_route_publish_kernel,
 )
@@ -77,6 +81,8 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
         last_use_suffix,
         last_buckets,
         last_valid,
+        torch.zeros(3, dtype=torch.int32, device=DEVICE),
+        torch.zeros((2, 3), dtype=torch.int32, device=DEVICE),
         MIN_MATCH=4,
         K=k,
         STATS_K=stats_k,
@@ -85,6 +91,9 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
         QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
+        COOLDOWN_ENABLED=False,
+        IMMATURE_TRIAL_INTERVAL=0,
+        MAX_REQS=3,
     )
     assert output[0, 0].item() == 100
     assert output[0, 1:].cpu().tolist() == suffix[0].cpu().tolist()
@@ -121,6 +130,9 @@ def _route_single(
     prefix=1,
     route_index=0,
     exploration_interval=0,
+    source=0,
+    cooldown=None,
+    immature_trial_interval=0,
 ):
     if model is None:
         model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
@@ -132,10 +144,14 @@ def _route_single(
     last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
     last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
     last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
+    cooldown_enabled = cooldown is not None
+    if cooldown is None:
+        cooldown = torch.zeros(3, dtype=torch.int32, device=DEVICE)
+    cooldown_skips = torch.zeros((2, 3), dtype=torch.int32, device=DEVICE)
     _hybrid_route_publish_kernel[(1,)](
         torch.tensor([k - prefix], dtype=torch.int32, device=DEVICE),
         torch.tensor([4], dtype=torch.int32, device=DEVICE),
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
+        torch.full((1,), source, dtype=torch.int32, device=DEVICE),
         model,
         model.stride(0),
         suffix,
@@ -151,6 +167,8 @@ def _route_single(
         last_use_suffix,
         last_buckets,
         last_valid,
+        cooldown,
+        cooldown_skips,
         MIN_MATCH=4,
         K=k,
         STATS_K=stats_k,
@@ -159,8 +177,157 @@ def _route_single(
         QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=exploration_interval,
+        COOLDOWN_ENABLED=cooldown_enabled,
+        IMMATURE_TRIAL_INTERVAL=immature_trial_interval,
+        MAX_REQS=3,
     )
     return last_use_suffix[2].item()
+
+
+def _feedback_single(
+    bucket,
+    num_sampled,
+    use_suffix,
+    cooldown,
+    no_gain_streak,
+    no_gain_events,
+    recoveries,
+    cooldown_rounds=2,
+):
+    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
+    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
+    last_use_suffix[2] = use_suffix
+    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
+    last_buckets[2] = bucket
+    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
+    last_valid[2] = 3
+    _hybrid_feedback_gate_kernel[(1,)](
+        idx_mapping,
+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
+        torch.tensor([num_sampled], dtype=torch.int32, device=DEVICE),
+        last_use_suffix,
+        last_buckets,
+        last_valid,
+        cooldown,
+        no_gain_streak,
+        no_gain_events,
+        recoveries,
+        MAX_REQS=3,
+        PREFIX=1,
+        COOLDOWN_ROUNDS=cooldown_rounds,
+    )
+
+
+def test_splice_no_gain_cooldown_is_source_scoped_and_recovers():
+    tensors = [torch.zeros((2, 3), dtype=torch.int32, device=DEVICE) for _ in range(4)]
+    cooldown, streak, events, recoveries = tensors
+    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+
+    _feedback_single(3, 1, True, *tensors)
+    assert events.sum().item() == 0
+    for _ in range(2):
+        _feedback_single(3, 2, True, *tensors)
+    assert cooldown[0, 2].item() == 2
+    assert streak[0, 2].item() == 0
+    assert events[0, 2].item() == 2
+    assert not _route_single(model_stats, suffix_stats, cooldown=cooldown)
+
+    _feedback_single(12, 3, True, *tensors)
+    assert cooldown[1, 2].item() == 0
+    assert _route_single(model_stats, suffix_stats, source=1, cooldown=cooldown)
+
+    for expected in (1, 0):
+        _feedback_single(3, 2, False, *tensors)
+        assert cooldown[0, 2].item() == expected
+    assert recoveries[0, 2].item() == 1
+    assert _route_single(model_stats, suffix_stats, cooldown=cooldown)
+
+    _feedback_single(3, 3, True, *tensors)
+    assert cooldown[0, 2].item() == 0
+    assert streak[0, 2].item() == 0
+
+
+def test_splice_limits_immature_trials_by_route_interval():
+    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+    for route_index, expected in ((0, True), (1, False), (2, False), (3, True)):
+        assert (
+            _route_single(
+                model_stats,
+                suffix_stats,
+                route_index=route_index,
+                immature_trial_interval=3,
+            )
+            == expected
+        )
+
+
+def test_splice_feedback_cooldown_end_to_end():
+    spec, req_states = _make(3, 8, 1, 64, 1024)
+    config = spec.vllm_config.speculative_config
+    config.suffix_hybrid_prefix_length = 1
+    config.suffix_hybrid_min_match_length = 2
+    config.suffix_hybrid_min_expected_accepted = None
+    config.suffix_hybrid_stats_half_life = 1024
+    config.suffix_hybrid_exploration_interval = 0
+    config.suffix_hybrid_immature_trial_interval = 0
+    config.suffix_hybrid_no_gain_cooldown = 2
+    config.suffix_hybrid_parallel_lookup = False
+    splice = SuffixSplice(spec.vllm_config, DEVICE, req_states)
+    batch = SimpleNamespace(
+        num_reqs=1,
+        idx_mapping=torch.zeros(1, dtype=torch.int32, device=DEVICE),
+        has_structured_output_reqs=False,
+        structured_output_req_ids=[],
+        req_ids=["request"],
+        is_prefilling_np=[False],
+    )
+    model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
+    suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
+    splice.suffix.num_valid[0] = 2
+    splice.suffix.match_lens[0] = 4
+    splice.suffix.sources[0] = 0
+
+    for _ in range(2):
+        splice.last_use_suffix[0] = True
+        splice.last_buckets[0] = 3
+        splice.last_valid[0] = 3
+        splice.prepare_propose(
+            batch,
+            torch.tensor([2], device=DEVICE),
+            torch.tensor([1], device=DEVICE),
+        )
+    assert splice.cooldown[0, 0].item() == 2
+    assert splice.no_gain_events[0, 0].item() == 2
+
+    output = splice._publish(batch, model, suffix, torch.tensor([2], device=DEVICE), 3)
+    assert output.cpu().tolist() == model.cpu().tolist()
+    assert not splice.last_use_suffix[0].item()
+    assert splice.cooldown_skips[0, 0].item() == 1
+
+    for expected in (1, 0):
+        splice.last_use_suffix[0] = False
+        splice.last_buckets[0] = 3
+        splice.last_valid[0] = 3
+        splice.prepare_propose(
+            batch,
+            torch.tensor([2], device=DEVICE),
+            torch.tensor([1], device=DEVICE),
+        )
+        assert splice.cooldown[0, 0].item() == expected
+    assert splice.recoveries[0, 0].item() == 1
+
+    output = splice._publish(batch, model, suffix, torch.tensor([2], device=DEVICE), 3)
+    assert output.cpu().tolist() == [[100, 1000, 1001]]
+    assert splice.last_use_suffix[0].item()
+
+    splice.add_request(0, None)
+    assert splice.cooldown[:, 0].count_nonzero().item() == 0
+    assert splice.no_gain_streak[:, 0].count_nonzero().item() == 0
+    assert splice.no_gain_events[0, 0].item() == 2
+    assert splice.cooldown_skips[0, 0].item() == 1
+    assert splice.recoveries[0, 0].item() == 1
 
 
 def test_splice_model_early_rejection_does_not_block_maturity():
@@ -262,6 +429,8 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
         last_use_suffix,
         last_buckets,
         last_valid,
+        torch.zeros(3, dtype=torch.int32, device=DEVICE),
+        torch.zeros((2, 3), dtype=torch.int32, device=DEVICE),
         MIN_MATCH=4,
         K=k,
         STATS_K=3,
@@ -270,6 +439,9 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
         QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
+        COOLDOWN_ENABLED=False,
+        IMMATURE_TRIAL_INTERVAL=0,
+        MAX_REQS=3,
     )
 
     assert output.item() == 100
@@ -315,6 +487,8 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
         last_use_suffix,
         last_buckets,
         last_valid,
+        torch.zeros(3, dtype=torch.int32, device=DEVICE),
+        torch.zeros((2, 3), dtype=torch.int32, device=DEVICE),
         MIN_MATCH=4,
         K=2,
         STATS_K=3,
@@ -323,6 +497,9 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
         QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
+        COOLDOWN_ENABLED=False,
+        IMMATURE_TRIAL_INTERVAL=0,
+        MAX_REQS=3,
     )
     assert output[0].cpu().tolist() == [100, 1000]
     assert last_use_suffix[2].item()

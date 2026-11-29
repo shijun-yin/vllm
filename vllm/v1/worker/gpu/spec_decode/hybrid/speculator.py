@@ -42,6 +42,8 @@ def _hybrid_route_publish_kernel(
     last_use_suffix_ptr,
     last_buckets_ptr,
     last_valid_ptr,
+    cooldown_ptr,
+    cooldown_skips_ptr,
     MIN_MATCH: tl.constexpr,
     K: tl.constexpr,
     STATS_K: tl.constexpr,
@@ -50,6 +52,9 @@ def _hybrid_route_publish_kernel(
     QUALITY_GATE: tl.constexpr,
     MIN_EXPECTED: tl.constexpr,
     EXPLORATION_INTERVAL: tl.constexpr,
+    COOLDOWN_ENABLED: tl.constexpr,
+    IMMATURE_TRIAL_INTERVAL: tl.constexpr,
+    MAX_REQS: tl.constexpr,
 ):
     b = tl.program_id(0)
     k = tl.arange(0, K_PO2)
@@ -87,7 +92,11 @@ def _hybrid_route_publish_kernel(
     better = splice_score > model_score
     if QUALITY_GATE:
         better = better & (splice_score >= MIN_EXPECTED)
-    select = (~history_mature) | (mature & better)
+    if IMMATURE_TRIAL_INTERVAL > 0:
+        probe = (route_index + b) % IMMATURE_TRIAL_INTERVAL == 0
+        select = (~history_mature & probe) | (mature & better)
+    else:
+        select = (~history_mature) | (mature & better)
     if EXPLORATION_INTERVAL > 0:
         explore = mature & ((route_index + b) % EXPLORATION_INTERVAL == 0)
         select = tl.where(explore, ~select, select)
@@ -134,6 +143,11 @@ def _hybrid_route_publish_kernel(
     )
     use_suffix = valid & select & ~tl.load(structured_output_mask_ptr + b)
     req = tl.load(idx_mapping_ptr + b)
+    if COOLDOWN_ENABLED:
+        offset = source * MAX_REQS + req
+        blocked = use_suffix & (tl.load(cooldown_ptr + offset) > 0)
+        tl.atomic_add(cooldown_skips_ptr + offset, 1, mask=blocked)
+        use_suffix = use_suffix & ~blocked
     model = tl.load(model_drafts_ptr + b * model_drafts_stride + k, mask=mask, other=-1)
     suffix_pos = k - PREFIX
     suffix = tl.load(
@@ -192,6 +206,56 @@ def _hybrid_observe_kernel(
     tl.store(last_valid_ptr + req, 0)
 
 
+@triton.jit
+def _hybrid_feedback_gate_kernel(
+    idx_mapping_ptr,
+    structured_mask_ptr,
+    num_sampled_ptr,
+    last_use_suffix_ptr,
+    last_buckets_ptr,
+    last_valid_ptr,
+    cooldown_ptr,
+    no_gain_streak_ptr,
+    no_gain_events_ptr,
+    recoveries_ptr,
+    MAX_REQS: tl.constexpr,
+    PREFIX: tl.constexpr,
+    COOLDOWN_ROUNDS: tl.constexpr,
+):
+    b = tl.program_id(0)
+    if tl.load(structured_mask_ptr + b):
+        return
+    req = tl.load(idx_mapping_ptr + b).to(tl.int64)
+    if (tl.load(last_valid_ptr + req) <= 0) | (tl.load(num_sampled_ptr + b) <= 0):
+        return
+    bucket = tl.load(last_buckets_ptr + req)
+    if bucket < 0:
+        return
+    source = bucket // _NUM_LEN_BUCKETS
+    offset = source * MAX_REQS + req
+    cooldown = tl.load(cooldown_ptr + offset)
+    if cooldown > 0:
+        cooldown -= 1
+        tl.store(cooldown_ptr + offset, cooldown)
+        if cooldown == 0:
+            tl.store(recoveries_ptr + offset, tl.load(recoveries_ptr + offset) + 1)
+        return
+    if not tl.load(last_use_suffix_ptr + req):
+        return
+    accepted_count = tl.load(num_sampled_ptr + b) - 1
+    if accepted_count < PREFIX:
+        return
+    if accepted_count == PREFIX:
+        tl.store(no_gain_events_ptr + offset, tl.load(no_gain_events_ptr + offset) + 1)
+        streak = tl.load(no_gain_streak_ptr + offset) + 1
+        if streak >= 2:
+            streak = 0
+            tl.store(cooldown_ptr + offset, COOLDOWN_ROUNDS)
+        tl.store(no_gain_streak_ptr + offset, streak)
+    else:
+        tl.store(no_gain_streak_ptr + offset, 0)
+
+
 class SuffixSplice:
     def __init__(
         self,
@@ -208,8 +272,8 @@ class SuffixSplice:
         self.min_expected = spec.suffix_hybrid_min_expected_accepted
         self.stats_half_life = spec.suffix_hybrid_stats_half_life
         self.exploration_interval = spec.suffix_hybrid_exploration_interval
-        self.min_active_requests = spec.suffix_hybrid_min_active_requests
-        self.tail_skips = 0
+        self.no_gain_cooldown = spec.suffix_hybrid_no_gain_cooldown
+        self.immature_trial_interval = spec.suffix_hybrid_immature_trial_interval
         self.max_num_reqs = self.suffix.max_num_reqs
         self.num_speculative_steps = spec.num_speculative_tokens
 
@@ -237,12 +301,27 @@ class SuffixSplice:
             dtype=torch.int64,
             device=device,
         )
+        feedback_shape = (2, self.max_num_reqs)
+        self.cooldown = torch.zeros(feedback_shape, dtype=torch.int32, device=device)
+        self.no_gain_streak = torch.zeros(
+            feedback_shape, dtype=torch.int32, device=device
+        )
+        self.no_gain_events = torch.zeros(
+            feedback_shape, dtype=torch.int32, device=device
+        )
+        self.cooldown_skips = torch.zeros(
+            feedback_shape, dtype=torch.int32, device=device
+        )
+        self.recoveries = torch.zeros(feedback_shape, dtype=torch.int32, device=device)
         self.num_steps = 0
 
     def add_request(self, req_index: int, new_req_data) -> None:
         self.last_valid[req_index].fill_(0)
         self.last_buckets[req_index].fill_(-1)
         self.last_use_suffix[req_index].fill_(False)
+        if self.no_gain_cooldown > 0:
+            self.cooldown[:, req_index].zero_()
+            self.no_gain_streak[:, req_index].zero_()
 
     def on_requests_finished_with_lengths(
         self,
@@ -262,7 +341,11 @@ class SuffixSplice:
         self.last_buckets.fill_(-1)
         self.last_valid.zero_()
         self.num_steps = 0
-        self.tail_skips = 0
+        self.cooldown.zero_()
+        self.no_gain_streak.zero_()
+        self.no_gain_events.zero_()
+        self.cooldown_skips.zero_()
+        self.recoveries.zero_()
 
     def prepare_propose(
         self,
@@ -285,6 +368,22 @@ class SuffixSplice:
                 )
             else:
                 structured_mask.fill_(True)
+        if self.no_gain_cooldown > 0:
+            _hybrid_feedback_gate_kernel[(num_reqs,)](
+                input_batch.idx_mapping,
+                structured_mask,
+                num_sampled,
+                self.last_use_suffix,
+                self.last_buckets,
+                self.last_valid,
+                self.cooldown,
+                self.no_gain_streak,
+                self.no_gain_events,
+                self.recoveries,
+                MAX_REQS=self.max_num_reqs,
+                PREFIX=self.prefix_len,
+                COOLDOWN_ROUNDS=self.no_gain_cooldown,
+            )
         _hybrid_observe_kernel[(num_reqs,)](
             input_batch.idx_mapping,
             structured_mask,
@@ -332,6 +431,8 @@ class SuffixSplice:
             self.last_use_suffix,
             self.last_buckets,
             self.last_valid,
+            self.cooldown,
+            self.cooldown_skips,
             MIN_MATCH=self.min_match,
             K=k,
             STATS_K=self.num_speculative_steps,
@@ -340,6 +441,9 @@ class SuffixSplice:
             QUALITY_GATE=self.min_expected is not None,
             MIN_EXPECTED=self.min_expected or 0.0,
             EXPLORATION_INTERVAL=self.exploration_interval,
+            COOLDOWN_ENABLED=self.no_gain_cooldown > 0,
+            IMMATURE_TRIAL_INTERVAL=self.immature_trial_interval,
+            MAX_REQS=self.max_num_reqs,
         )
         return self.output_drafts[: input_batch.num_reqs]
 
@@ -347,11 +451,10 @@ class SuffixSplice:
         from vllm.distributed.parallel_state import get_pcp_group
 
         pcp_group = get_pcp_group()
-        for tensor in (
-            self.last_use_suffix,
-            self.last_buckets,
-            self.last_valid,
-        ):
+        tensors = [self.last_use_suffix, self.last_buckets, self.last_valid]
+        if self.no_gain_cooldown > 0:
+            tensors.extend((self.cooldown, self.no_gain_streak))
+        for tensor in tensors:
             pcp_group.broadcast(tensor, src=0)
 
     @torch.inference_mode()
@@ -370,14 +473,6 @@ class SuffixSplice:
             return self._publish(
                 input_batch, model_drafts, model_drafts, num_sampled, k
             )
-        if self.min_active_requests > 0:
-            active = int((~input_batch.is_prefilling_np[: input_batch.num_reqs]).sum())
-            if active < self.min_active_requests:
-                self.tail_skips += 1
-                self.suffix.num_valid[: input_batch.num_reqs].zero_()
-                return self._publish(
-                    input_batch, model_drafts, model_drafts, num_sampled, k
-                )
         suffix_drafts = self.suffix.propose_hybrid(
             input_batch,
             num_sampled,

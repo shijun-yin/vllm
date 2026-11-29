@@ -127,12 +127,14 @@ class SpliceSamplingProbe:
     def read_splice_state(self):
         splice = self.model_runner.splice
         if splice is None:
-            return 0, 0, 0
+            return 0, 0, 0, 0, 0
         corpus_start = splice.suffix_stats.shape[0] // 2
         return (
             int(splice.suffix_stats[..., 1].sum().item()),
             int(splice.suffix_stats[corpus_start:, ..., 1].sum().item()),
-            splice.tail_skips,
+            int(splice.no_gain_events.sum().item()),
+            int(splice.cooldown_skips.sum().item()),
+            int(splice.recoveries.sum().item()),
         )
 
     def enable_splice_trace(self):
@@ -425,7 +427,7 @@ def test_splice_real_switch_preserves_sampling_distribution(
         "suffix_hybrid_min_match_length": 2,
         "suffix_decoding_max_tree_depth": 8,
         "suffix_decoding_corpus_tokens": 65536,
-        "suffix_hybrid_min_active_requests": 2,
+        "suffix_hybrid_no_gain_cooldown": 2,
     }
     native_config = {
         key: value
@@ -435,6 +437,7 @@ def test_splice_real_switch_preserves_sampling_distribution(
     model = "Qwen/Qwen3-4B-FP8" if current_platform.is_cuda() else "Qwen/Qwen3-4B"
     outputs_by_mode = {}
     splice_events = []
+    feedback_stats = {}
     for mode, config in (
         ("target", None),
         ("native", native_config),
@@ -460,7 +463,8 @@ def test_splice_real_switch_preserves_sampling_distribution(
                 SamplingParams(
                     temperature=1.0,
                     top_k=3,
-                    max_tokens=8,
+                    max_tokens=16,
+                    ignore_eos=True,
                     seed=i,
                     logprobs=3,
                 )
@@ -478,15 +482,24 @@ def test_splice_real_switch_preserves_sampling_distribution(
             if config is not None:
                 assert compute_acceptance_rate(runner.get_llm().get_metrics()) > 0
             if mode == "splice":
-                _, corpus_observed, tail_skips = runner.llm.collective_rpc(
-                    "read_splice_state"
-                )[0]
+                (
+                    _,
+                    corpus_observed,
+                    no_gain_events,
+                    cooldown_skips,
+                    recoveries,
+                ) = runner.llm.collective_rpc("read_splice_state")[0]
                 assert corpus_observed > 0
-                assert tail_skips > 0
+                feedback_stats = {
+                    "no_gain_events": no_gain_events,
+                    "cooldown_skips": cooldown_skips,
+                    "recoveries": recoveries,
+                }
                 splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
             outputs_by_mode[mode] = outputs
     report = check_splice_affected_positions(outputs_by_mode, splice_events)
     report["batch_invariant"] = envs.VLLM_BATCH_INVARIANT
+    report.update(feedback_stats)
     print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 
 
