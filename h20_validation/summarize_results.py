@@ -63,6 +63,7 @@ def main():
         "immature_trial_interval",
         "seed_base",
         "quality_profile",
+        "feedback_trace",
         "temperature",
         "top_p",
         "top_k",

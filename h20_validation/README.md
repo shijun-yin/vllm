@@ -97,7 +97,15 @@ JSON 同时保存 `*_by_source` 的本地/corpus 分来源计数。
 `--seed-base` 用于多 seed 对照。
 `--quality-profile` 按匹配深度和首个分叉位置记录候选接受量上下界，正数表示 splice
 相对原生更优、负数表示更差；无法确定的纠正路径形成上下界。该模式含额外主机同步，
-只用于质量诊断，不能用于吞吐验收。`--profile-host` 只记录 host 区间、调用间隙和批次形状，不创建 CUDA
+只用于质量诊断，不能用于吞吐验收。
+`--feedback-trace` 复用同一验证闭环，逐事件保存请求、来源、匹配深度、原生/历史预期接受量、
+实际接受数及换用另一条草稿的接受量上下界。它默认关闭，不改变路由，但会引入明显同步开销；
+轨迹波次时间不作为性能结果。`replay_feedback.py` 可回放 `two_zero`、`two_worse`、
+`cumulative_worse` 或 `ewma_loss` 策略，并用 `--streak-threshold`、`--min-trials`、
+`--cooldown-rounds` 控制触发和恢复。输出包含接受量变化上下界、逐请求零接受 streak、
+前后半段趋势；这些反事实只表示固定轨迹上的
+局部接受量估计，不代表端到端吞吐。回放要求输入使用默认冷却和默认探索，避免未知冷却反事实。
+`--profile-host` 只记录 host 区间、调用间隙和批次形状，不创建 CUDA
 events；任何包装仍可能改变自然 EOS 轨迹，只能与其自身的输出哈希一起解释。
 `--native-spec-metrics` 开启 vLLM 原生逐请求 accepted/drafted/verified 数组，
 `--native-iteration-details` 开启原生逐步 batch/GPU elapsed 日志。`--jit-verbose` 记录

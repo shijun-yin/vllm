@@ -236,9 +236,13 @@ class StageProfiler:
 
 
 class SuffixQualityProfiler:
-    def __init__(self, runner):
+    def __init__(self, runner, record_trace=False):
         self.runner = runner
         self.splice = runner.splice
+        self.record_trace = record_trace
+        self.trace = []
+        self.trace_wave = None
+        self.proposal_seq = 0
         self.pending = {}
         self.cohorts = defaultdict(Counter)
         original_publish = self.splice._publish
@@ -250,6 +254,11 @@ class SuffixQualityProfiler:
             return original_add(req_index, new_req_data)
 
         def publish(input_batch, model_drafts, suffix_drafts, num_sampled, k):
+            skips_before = (
+                self.splice.cooldown_skips.clone()
+                if self.record_trace and self.splice.no_gain_cooldown > 0
+                else None
+            )
             drafts = original_publish(
                 input_batch, model_drafts, suffix_drafts, num_sampled, k
             )
@@ -280,6 +289,19 @@ class SuffixQualityProfiler:
                     "match_depth": int(self.splice.suffix.match_lens[row].item()),
                     "prefix_len": prefix_len,
                 }
+                trial = self.pending[req_index]
+                if self.record_trace:
+                    self._add_trace_metadata(trial, input_batch, row, req_index, k)
+                    trial["cooled"] = (
+                        bool(
+                            self.splice.cooldown_skips[
+                                trial["source"], req_index
+                            ].item()
+                            - skips_before[trial["source"], req_index].item()
+                        )
+                        if skips_before is not None
+                        else False
+                    )
                 divergence = next(
                     index
                     for index, (left, right) in enumerate(
@@ -287,7 +309,6 @@ class SuffixQualityProfiler:
                     )
                     if left != right
                 )
-                trial = self.pending[req_index]
                 trial["divergence"] = divergence
                 cohort = self.cohorts[f"{trial['match_depth']}/{divergence + 1}"]
                 cohort["candidates"] += 1
@@ -315,6 +336,7 @@ class SuffixQualityProfiler:
                     or verified != width
                 ):
                     cohort["censored"] += 1
+                    self._record_trace(trial, False, reason="alignment")
                     continue
                 sampled = (
                     req_states.all_token_ids.gpu[
@@ -329,6 +351,7 @@ class SuffixQualityProfiler:
                     accepted < width and sampled[-1] == served[accepted]
                 ):
                     cohort["censored"] += 1
+                    self._record_trace(trial, False, reason="token_mismatch")
                     continue
                 divergence = trial["divergence"]
                 if accepted < divergence:
@@ -348,15 +371,74 @@ class SuffixQualityProfiler:
                     cohort["accepted_tail_tokens"] += max(
                         0, accepted - trial["prefix_len"]
                     )
+                self._record_trace(
+                    trial,
+                    True,
+                    accepted=accepted,
+                    accepted_tail=max(0, accepted - trial["prefix_len"]),
+                    prefix_accepted=accepted >= trial["prefix_len"],
+                    num_sampled=count,
+                    num_rejected=int(num_rejected[row].item()),
+                    delta_low=low,
+                    delta_high=high,
+                )
             return original_prepare(input_batch, num_sampled, num_rejected)
 
         self.splice.add_request = add_request
         self.splice._publish = publish
         self.splice.prepare_propose = prepare_propose
 
+    def _add_trace_metadata(self, trial, input_batch, row, req_index, k):
+        bucket = int(self.splice.last_buckets[req_index].item())
+        if bucket < 0:
+            raise RuntimeError("A trace candidate must have a valid feedback bucket")
+        prefix_len = trial["prefix_len"]
+        model = self.splice.model_stats[bucket, :k].float().cpu()
+        suffix = self.splice.suffix_stats[bucket, :k].float().cpu()
+        model_prob = (model[:, 0] + 1) / (model[:, 1] + 2)
+        suffix_prob = (suffix[:, 0] + 1) / (suffix[:, 1] + 2)
+        model_survival = torch.cumprod(model_prob, dim=0)
+        positions = torch.arange(k)
+        suffix_survival = model_survival[prefix_len - 1] * torch.cumprod(
+            torch.where(positions < prefix_len, 1.0, suffix_prob), dim=0
+        )
+        splice_survival = torch.where(
+            positions < prefix_len, model_survival, suffix_survival
+        )
+        source = int(self.splice.suffix.sources[row].item())
+        trial.update(
+            sequence=self.proposal_seq,
+            wave=self.trace_wave,
+            width=k,
+            req_slot=req_index,
+            source=source,
+            bucket=bucket,
+            route_index=self.splice.num_steps,
+            active_decode_rows=sum(
+                not bool(value)
+                for value in input_batch.is_prefilling_np[: input_batch.num_reqs]
+            ),
+            cooldown=int(self.splice.cooldown[source, req_index].item()),
+            native_expected=float(model_survival.sum().item()),
+            splice_expected=float(splice_survival.sum().item()),
+            history_observed=int(suffix[prefix_len, 1].item()),
+            model_observed=int(model[prefix_len, 1].item()),
+        )
+        self.proposal_seq += 1
+
+    def _record_trace(self, trial, verified, **outcome):
+        if not self.record_trace:
+            return
+        trial.pop("native")
+        trial.pop("suffix")
+        trial.update(verified=verified, **outcome)
+        self.trace.append(trial)
+
     def reset(self):
         self.pending.clear()
         self.cohorts.clear()
+        self.trace.clear()
+        self.proposal_seq = 0
 
     def snapshot(self):
         cohorts = {key: dict(values) for key, values in sorted(self.cohorts.items())}
@@ -377,9 +459,20 @@ class SpecStateExtension:
             self.quality_profiler.reset()
         return True
 
-    def enable_quality_profile(self):
-        self.quality_profiler = SuffixQualityProfiler(self.model_runner)
+    def enable_quality_profile(self, record_trace=False):
+        self.quality_profiler = SuffixQualityProfiler(
+            self.model_runner, record_trace=record_trace
+        )
         return True
+
+    def set_feedback_trace_wave(self, wave):
+        self.quality_profiler.trace_wave = wave
+        return True
+
+    def read_feedback_trace(self):
+        if not hasattr(self, "quality_profiler"):
+            return None
+        return self.quality_profiler.trace
 
     def reset_quality_profile(self):
         if hasattr(self, "quality_profiler"):
@@ -543,8 +636,10 @@ def run_wave(llm, prompts, wave, args):
     before = metric_values(llm)
     if args.profile_stages or args.profile_host:
         llm.collective_rpc("reset_stage_profile")
-    if args.quality_profile:
+    if args.quality_profile or args.feedback_trace:
         llm.collective_rpc("reset_quality_profile")
+    if args.feedback_trace:
+        llm.collective_rpc("set_feedback_trace_wave", kwargs={"wave": wave})
     start_timestamp = time.time()
     start = time.perf_counter()
     outputs = llm.generate(
@@ -598,6 +693,8 @@ def run_wave(llm, prompts, wave, args):
         result["stage_profile"] = llm.collective_rpc("read_stage_profile")[0]
     if args.quality_profile:
         result["quality_profile"] = llm.collective_rpc("read_quality_profile")[0]
+    if args.feedback_trace:
+        result["feedback_trace"] = llm.collective_rpc("read_feedback_trace")[0]
     print(
         "WAVE_RESULT="
         + json.dumps(
@@ -645,6 +742,7 @@ def main():
     parser.add_argument("--immature-trial-interval", type=int, default=0)
     parser.add_argument("--seed-base", type=int, default=91000)
     parser.add_argument("--quality-profile", action="store_true")
+    parser.add_argument("--feedback-trace", action="store_true")
     parser.add_argument("--target-model")
     parser.add_argument("--draft-model")
     parser.add_argument("--target-revision")
@@ -659,8 +757,8 @@ def main():
     parser.add_argument("--jit-verbose", action="store_true")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    if args.quality_profile and args.mode != "splice":
-        parser.error("--quality-profile requires --mode splice")
+    if (args.quality_profile or args.feedback_trace) and args.mode != "splice":
+        parser.error("--quality-profile/--feedback-trace require --mode splice")
 
     if args.family == "mtp":
         model = (
@@ -753,8 +851,11 @@ def main():
             "enable_stage_profile",
             kwargs={"record_events": args.profile_stages},
         )
-    if args.quality_profile:
-        llm.collective_rpc("enable_quality_profile")
+    if args.quality_profile or args.feedback_trace:
+        llm.collective_rpc(
+            "enable_quality_profile",
+            kwargs={"record_trace": args.feedback_trace},
+        )
     results = {}
     for dataset in datasets:
         llm.collective_rpc("reset_spec_state")
@@ -796,6 +897,7 @@ def main():
         "immature_trial_interval": args.immature_trial_interval,
         "seed_base": args.seed_base,
         "quality_profile": args.quality_profile or None,
+        "feedback_trace": args.feedback_trace or None,
         "batch_size": args.batch_size,
         "max_model_len": args.max_model_len,
         "gpu_memory_utilization": args.gpu_memory_utilization,

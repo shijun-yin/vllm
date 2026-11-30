@@ -3,14 +3,14 @@
   "base": "bf151b7eb1403d3671200e0cd19ad9821fe4320f",
   "branch": "experiment/suffix-splice",
   "remote": "dev",
-  "h20_status": "H20 results archived for 35359f54; ce42f14f41 local correctness and default-disabled feedback ablations validated on RTX 4070; final H20 validation pending",
-  "local_diagnostic_code": "ce42f14f414a19ed32b231c936f3df5ee6c1f6d1; per-request/per-source cooldown and immature-trial interval remain default-disabled; 51 kernel tests and separate sync/async R4 passed; B1 and four-seed B4 show no consistent benefit",
+  "h20_status": "H20 results archived for 35359f54; ce42f14f41 local correctness, default-disabled feedback ablations and diagnostic traces validated on RTX 4070; final H20 validation pending",
+  "local_diagnostic_code": "ce42f14f414a19ed32b231c936f3df5ee6c1f6d1; 12574 verified trace events with zero censoring; offline two_zero, two_worse, cumulative_worse and EWMA replay found no online policy with sufficient robust benefit; product routing unchanged",
   "target_revision": "c3a462cc3d38cf351f3b26cbd763469eeb74ef81",
   "drafter_revision": "015e795645c74b1a0eeef3b570031fb62e769bc5",
   "files": {
     "DATASETS.md": "340ecc8529b8c3110fd5ee03111a726173198db27ec207525692237f322223e9",
-    "README.md": "6704a901850ac9cb7fa79ec02ed9640c1901b1b9e23d9e827c3b7a3d4d12a2a8",
-    "benchmark_splice.py": "2483a0c0dd68d4df5c6c0535a6a7651cf45704fb7c21d387760995ad5ded2a30",
+    "README.md": "3eec93fce97271fbdc43ddd5e6b7badd946960f4926b3093407ae570f125b9a6",
+    "benchmark_splice.py": "b39d93d07b6878d29911dd152c6c500bc2a501f1380fb26d4de93aefb43fb2c3",
     "datasets.json": "4a9d6a517fe399207c59d1f030e46b7135e3b06d0d6969d1bbbef7f49e776cd1",
     "local_j_selection.json": "569b1fd3e2ce2b69b457b89f60ba77f57c31d02fe39e311475afde8c4c762bd6",
     "ingest_host_fix.patch": "c8437ac8ff4646b33d543fbdc65c54b5dc504a336d7917f3eb2c2e2da992ddfa",
@@ -21,8 +21,9 @@
     "remote_performance.sh": "87ec8aa421a8810ca34237b7389a2aec1b9edfe4db7f6ad44d7fc82f2fc07605",
     "remote_setup.sh": "bcdde00d2ae4ce4b110b34420612994605f1684546e225d9fac40d86ef3f10db",
     "remote_smoke.sh": "a0003ae043ad228fd9aee5815c966b53aa1036d97a3020de4e79428c6573156e",
+    "replay_feedback.py": "f363c4214aeead8b8ea62a49de3a819af6389a46394dc0d29424598a77fa08bf",
     "select_j.py": "76c9d6bc212840c780da40b0e1bdb11f02e983a463203ab7c0cddd4a3f79a71a",
     "suffix_splice.patch": "f8e457ecd6426723ce435256485958d6eabc815c8a267a80dab48488deba6a99",
-    "summarize_results.py": "5cec81a24f7a2a4505924ac3c91d31b92282c7ce5221d6daa6654f65263fadab"
+    "summarize_results.py": "4a4fdd364e056db4aa988ec3cb6dd846bd8bc3fc9af9d430a7d372979b1e21a6"
   }
 }

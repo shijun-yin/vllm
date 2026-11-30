@@ -370,6 +370,61 @@ B4 使用标准 DFlash、K=15、j=1、64K corpus、temperature=0.8、自然 EOS�
 以上结果限于本地 RTX 4070，不能外推到 H20、高并发或
 PP/PCP；这些设备覆盖仍待独立完成。
 
+### 默认路由逐事件轨迹与离线回放
+
+在上节之后，使用 `--feedback-trace` 扩展已有 quality profiler，记录每个候选从发布到验证的
+请求、来源、匹配深度、宽度、成熟度、原生/历史预期接受量、实际接受数及换用另一条草稿的
+接受量上下界。该选项只增加诊断，不改变产品路由；`replay_feedback.py` 用固定轨迹回放
+止损策略，不能把局部反事实直接换算为吞吐。
+
+统一采集 B1 seed=91000 和 B4 seed=91000/191000/291000/391000，共 **12,574** 个已验证
+事件、**0 censored**。B1 与无诊断运行的逐请求哈希及投机计数完全一致；B4 因主机同步引入
+批次/数值轨迹漂移，不能和此前无诊断性能 JSON 逐 token 对齐。以下只分析本次默认诊断轨迹，
+所有波次时间均不用于性能结论。
+
+| B4 四 seed | Suffix trials | 零接受 | 有连续零接受的请求/来源组 | 至少 4 次且低于原生预期 | 替换段接受率 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Blazedit | 2754 | 101（3.7%） | 8 | 22 | 81.7% |
+| SPEED Coding | 852 | 160（18.8%） | 24 | 8 | 41.6% |
+| SPEED RAG | 831 | 172（20.7%） | 22 | 2 | 41.7% |
+
+来源质量随负载变化，不能全局禁用本地或 corpus：
+
+| 负载 | 本地/corpus 替换段接受率 | 本地明确优于/劣于原生 | Corpus 明确优于/劣于原生 |
+| --- | ---: | ---: | ---: |
+| Blazedit | 86.0% / 73.8% | 1476 / 184 | 743 / 136 |
+| SPEED Coding | 31.9% / 44.5% | 52 / 117 | 308 / 209 |
+| SPEED RAG | 13.7% / 48.0% | 22 / 69 | 419 / 127 |
+
+固定轨迹回放先屏蔽原本实际发生的 suffix 试探，不虚构原生行的 suffix 结果。下表的
+`Delta` 是改用原生后的接受 token 变化下界/上界，只涵盖 B4 四 seed，不包含 B1。
+
+| 策略 | Blazedit blocked / Delta | Coding blocked / Delta | RAG blocked / Delta |
+| --- | ---: | ---: | ---: |
+| 原 two_zero，streak=2，cooldown=2 | 6 / −22..−8 | 16 / −1..122 | 18 / −34..32 |
+| EWMA 原生预期损失，min=4，alpha=.25，cooldown=2 | 84 / −290..−165 | 6 / −6..39 | 6 / −5..21 |
+| two_worse，streak=4，cooldown=2 | 10 / 7..68 | 6 / 6..61 | 0 / 0 |
+| cumulative_worse，min=4，threshold=0，cooldown=4 | 4 / 2..35 | 17 / 15..166 | 13 / 5..79 |
+
+96 组 EWMA 参数用前两个 seed 探索、后两个 seed 留出验证；训练集最佳接受量下界仍为
+−4，选出的前五组在留出集上的最佳下界为 −12，且主要误伤 Blazedit，因此该方向被否决。
+对 two_zero/two_worse 的 48 组 streak/cooldown 扫描中，`two_worse(streak=4,cooldown=2)`
+在四个 seed 的下界均为正，但合计只增加 **13..129 token（+0.017%..+0.167%）**，RAG 没有
+屏蔽事件，不值得承担在线开销。
+
+累计反事实策略 `cumulative_worse(min=4,threshold=0,cooldown=4)` 同样在四个 B4 seed 上
+保持正下界，合计为 **22..280 token（+0.029%..+0.363%）**，且 RAG 有少量正下界；但 B1
+RAG 为 **−10..35 token**，下界为负。其收益上限仍小，且存在单请求反例，因此不进入产品
+实现。本轮没有修改默认路由，原有两个实验选项继续保持默认关闭。
+
+原始轨迹为 `trace_b1_s91000_default.*` 和 `trace_b4_s{seed}_default.*`；基线回放为
+`trace_replay_two_zero.json`、`trace_replay_ewma_default.json`；two_worse 的 streak=2
+基线为 `trace_replay_two_worse.json`。两个保守候选分别保存于
+`trace_replay_two_worse_s4_c2.json`、`trace_replay_cumulative_m4_t0_c4.json`，网格原始
+结果保存于 `trace_replay_ewma_sweep.json`、`trace_replay_streak_sweep.json` 和
+`trace_replay_cumulative_sweep.json`。小样本 plain/trace 不变性证据为
+`feedback_trace_plain_smoke.*`、`feedback_trace_smoke.*`。
+
 ## 文件
 
 - `environment.txt`：H20 型号、显存、系统、磁盘与代码状态。
