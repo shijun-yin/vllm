@@ -602,6 +602,27 @@ class SpeculativeConfig:
     """Deprecated and has no effect: the GPU suffix speculator always drafts
     `num_speculative_tokens` tokens."""
 
+    suffix_hybrid_mode: Literal["off", "splice"] = "off"
+    """Combine suffix proposals with MTP or DFlash. `splice` retains a model
+    prefix and selects a suffix tail on the GPU."""
+
+    suffix_hybrid_min_match_length: int = 4
+    """Minimum context match length, in `[1, suffix_decoding_max_tree_depth]`."""
+
+    suffix_hybrid_prefix_length: int = 1
+    """Number of model draft tokens retained before a splice lookup."""
+
+    suffix_hybrid_min_expected_accepted: float | None = None
+    """Optional minimum expected accepted draft tokens, in
+    `[0, num_speculative_tokens]`."""
+
+    suffix_hybrid_stats_half_life: int = 1024
+    """Number of feedback steps before splice acceptance counts are halved."""
+
+    suffix_hybrid_exploration_interval: int = 0
+    """Invert the mature splice routing decision every N steps per batch row to
+    collect comparison samples. Zero disables exploration."""
+
     draft_load_config: LoadConfig | None = None
     """Load config for the draft model. If not specified, will use the load
     config from the target model."""
@@ -770,6 +791,12 @@ class SpeculativeConfig:
             "suffix_decoding_corpus_tokens",
             "suffix_decoding_max_spec_factor",
             "suffix_decoding_min_token_prob",
+            "suffix_hybrid_mode",
+            "suffix_hybrid_min_match_length",
+            "suffix_hybrid_prefix_length",
+            "suffix_hybrid_min_expected_accepted",
+            "suffix_hybrid_stats_half_life",
+            "suffix_hybrid_exploration_interval",
             "draft_load_config",
             "rejection_sample_method",
             "synthetic_acceptance_rates",
@@ -1600,6 +1627,95 @@ class SpeculativeConfig:
                 "the draft logits, which use_local_argmax_reduction never "
                 "materializes. Disable one of them."
             )
+
+        if self.suffix_hybrid_mode != "off":
+            if self.num_speculative_tokens is None:
+                raise ValueError(
+                    "num_speculative_tokens must be provided with "
+                    "speculative model unless the draft model config contains an "
+                    "n_predict parameter."
+                )
+            from vllm.v1.worker.gpu.spec_decode.suffix.config import (
+                validate_suffix_decoding_parameters,
+            )
+
+            validate_suffix_decoding_parameters(self)
+            if self.method not in ("mtp", "dflash"):
+                raise ValueError(
+                    "Suffix splice decoding requires method='mtp' or 'dflash'."
+                )
+            from vllm.v1.worker.gpu.spec_decode.dflash.config import (
+                DFlashSpeculatorConfig,
+            )
+            from vllm.v1.worker.gpu.spec_decode.dflash2.config import (
+                DFlash2SpeculatorConfig,
+            )
+            from vllm.v1.worker.gpu.spec_decode.mtp.config import (
+                MTPSpeculatorConfig,
+            )
+
+            if self.custom_method is not None or config_cls not in (
+                MTPSpeculatorConfig,
+                DFlashSpeculatorConfig,
+                DFlash2SpeculatorConfig,
+            ):
+                raise ValueError(
+                    "Suffix splice supports only built-in single-module MTP, "
+                    "standard DFlash, and DFlash2."
+                )
+            if self.method == "mtp" and self.use_multi_module_mtp():
+                raise ValueError("Suffix splice decoding supports single-module MTP.")
+            if self.draft_sample_method != "greedy":
+                raise ValueError("Suffix splice decoding requires greedy drafting.")
+            if self.rejection_sample_method != "standard":
+                raise ValueError(
+                    "Suffix splice decoding requires standard target verification."
+                )
+            if self.enable_adaptive_verification or self.prefill_context_kv_only:
+                raise ValueError(
+                    "Suffix splice decoding does not support adaptive verification "
+                    "or prefill_context_kv_only."
+                )
+            if (
+                not 0
+                < self.suffix_hybrid_min_match_length
+                <= (self.suffix_decoding_max_tree_depth)
+            ):
+                raise ValueError(
+                    "suffix_hybrid_min_match_length must be positive and no greater "
+                    "than suffix_decoding_max_tree_depth."
+                )
+            threshold = self.suffix_hybrid_min_expected_accepted
+            if threshold is not None and not (
+                0 <= threshold <= self.num_speculative_tokens
+            ):
+                raise ValueError(
+                    "suffix_hybrid_min_expected_accepted must be between zero and "
+                    "num_speculative_tokens."
+                )
+            if self.suffix_hybrid_stats_half_life <= 0:
+                raise ValueError("suffix_hybrid_stats_half_life must be positive.")
+            if self.suffix_hybrid_exploration_interval < 0:
+                raise ValueError("suffix_hybrid_exploration_interval must be >= 0.")
+            if not (0 < self.suffix_hybrid_prefix_length < self.num_speculative_tokens):
+                raise ValueError(
+                    "suffix_hybrid_prefix_length must be positive and smaller than "
+                    "num_speculative_tokens in splice mode."
+                )
+            parallel = self.target_parallel_config
+            if parallel is not None and parallel.pipeline_parallel_size > 1:
+                raise ValueError(
+                    "Suffix splice decoding does not support pipeline parallelism."
+                )
+            if parallel is not None and parallel.decode_context_parallel_size > 1:
+                raise ValueError(
+                    "Suffix splice decoding does not support decode context "
+                    "parallelism."
+                )
+            if parallel is not None and parallel.use_ubatching:
+                raise ValueError(
+                    "Suffix splice decoding does not support DBO or microbatching."
+                )
 
         return self
 

@@ -907,6 +907,44 @@ def test_pooling_chunked_prefill_can_finish_at_max_model_len():
     assert scheduler.schedule().num_scheduled_tokens == {"pool": 4}
 
 
+def test_pooling_completion_returns_output_and_frees_request():
+    scheduler = create_scheduler(runner="pooling")
+    request = Request(
+        request_id="pool",
+        prompt_token_ids=[1, 2, 3],
+        sampling_params=None,
+        pooling_params=PoolingParams(task="embed"),
+    )
+    scheduler.add_request(request)
+    scheduler_output = scheduler.schedule()
+    embedding = torch.tensor([0.25, 0.5])
+
+    engine_outputs = scheduler.update_from_output(
+        scheduler_output,
+        ModelRunnerOutput(
+            req_ids=[request.request_id],
+            sampled_token_ids=[[]],
+            pooler_output=[embedding],
+        ),
+    )
+
+    [output] = engine_outputs[0].outputs
+    assert output.request_id == request.request_id
+    assert output.pooling_output is embedding
+    assert output.new_token_ids == []
+    assert output.finish_reason == FinishReason.STOP
+    assert request.status == RequestStatus.FINISHED_STOPPED
+    assert request.request_id not in scheduler.requests
+    assert scheduler.running == []
+
+    next_output = scheduler.schedule()
+    assert next_output.finished_req_ids == {request.request_id}
+    assert next_output.finished_req_token_lengths == {
+        request.request_id: request.num_tokens
+    }
+    assert next_output.suffix_corpus_excluded_req_ids == set()
+
+
 def test_scheduler_stats_route_to_existing_output_client():
     scheduler = create_scheduler()
     request = create_requests(num_requests=1)[0]
@@ -2530,6 +2568,11 @@ def test_stop_via_update_from_output():
     assert requests[0].request_id in scheduler.finished_req_ids
     assert list(requests[0].output_token_ids) == [10, 42]
     assert list(requests[1].output_token_ids) == [13, 14]
+    next_output = scheduler.schedule()
+    assert next_output.finished_req_token_lengths == {
+        requests[0].request_id: requests[0].num_tokens
+    }
+    assert next_output.suffix_corpus_excluded_req_ids == set()
 
     # Test case 3: Stop on max tokens
     scheduler = create_scheduler(num_speculative_tokens=2)
@@ -2604,6 +2647,62 @@ def test_stop_via_update_from_output():
     assert len(scheduler.running) == 1
     assert not requests[0].is_finished()
     assert list(requests[0].output_token_ids) == [EOS_TOKEN_ID, 10, 11]
+
+
+def test_suffix_corpus_excludes_string_stop_request():
+    scheduler = create_scheduler(num_speculative_tokens=1)
+    requests = create_requests(num_requests=2, max_tokens=10)
+    sampling_params = requests[0].sampling_params
+    assert sampling_params is not None
+    sampling_params.stop = ["END"]
+    for req in requests:
+        req.num_computed_tokens = req.num_tokens
+        scheduler.requests[req.request_id] = req
+        scheduler.running.append(req)
+        req.status = RequestStatus.RUNNING
+
+    scheduler_output = SchedulerOutput(
+        scheduled_new_reqs=[],
+        scheduled_cached_reqs=CachedRequestData.make_empty(),
+        num_scheduled_tokens={req.request_id: 1 for req in requests},
+        total_num_scheduled_tokens=2,
+        scheduled_encoder_inputs={},
+        scheduled_spec_decode_tokens={req.request_id: [] for req in requests},
+        finished_req_ids=set(),
+        free_encoder_mm_hashes=[],
+    )
+    scheduler.update_from_output(
+        scheduler_output,
+        ModelRunnerOutput(
+            req_ids=[req.request_id for req in requests],
+            sampled_token_ids=[[EOS_TOKEN_ID], [10]],
+            logprobs=None,
+            prompt_logprobs_dict={},
+            pooler_output=[],
+        ),
+    )
+
+    output = scheduler.schedule()
+    assert output.suffix_corpus_excluded_req_ids == {requests[0].request_id}
+    assert output.finished_req_token_lengths == {
+        requests[0].request_id: requests[0].num_tokens
+    }
+    assert scheduler.schedule().suffix_corpus_excluded_req_ids == set()
+
+
+def test_suffix_corpus_excludes_external_abort():
+    scheduler = create_scheduler(num_speculative_tokens=1)
+    (request,) = create_requests(num_requests=1, max_tokens=10)
+    request.num_computed_tokens = request.num_tokens
+    scheduler.requests[request.request_id] = request
+    scheduler.running.append(request)
+    request.status = RequestStatus.RUNNING
+
+    scheduler.finish_requests(request.request_id, RequestStatus.FINISHED_ABORTED)
+    output = scheduler.schedule()
+
+    assert output.suffix_corpus_excluded_req_ids == {request.request_id}
+    assert output.finished_req_token_lengths == {}
 
 
 def test_check_stop_min_tokens():
@@ -5734,6 +5833,7 @@ def test_abort_request_when_structured_output_fsm_cannot_advance():
     scheduler.kv_event_publisher = Mock()
     scheduler.finished_req_ids = set()
     scheduler.finished_req_ids_dict = None
+    scheduler.finished_req_token_lengths = {}
     scheduler.aux_output_connector = None
     scheduler.grammar_compile_error_reqs = {}
     scheduler.encoder_cache_mismatch_reqs = set()

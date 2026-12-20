@@ -277,6 +277,8 @@ class Scheduler(SchedulerInterface):
         # requests so that they can free the cached states for those requests.
         # This is flushed at the end of each scheduling step.
         self.finished_req_ids: set[str] = set()
+        self.finished_req_token_lengths: dict[str, int] = {}
+        self.finished_req_corpus_excluded_ids: set[str] = set()
 
         # IDs of requests preempted since the last call to schedule().
         self.reset_preempted_req_ids: set[str] = set()
@@ -1951,6 +1953,11 @@ class Scheduler(SchedulerInterface):
                 len(num_scheduled_tokens)
             ]
 
+        finished_req_token_lengths = {
+            req_id: self.finished_req_token_lengths.pop(req_id)
+            for req_id in self.finished_req_ids
+            if req_id in self.finished_req_token_lengths
+        }
         scheduler_output = SchedulerOutput(
             scheduled_new_reqs=new_reqs_data,
             scheduled_cached_reqs=cached_reqs_data,
@@ -1965,6 +1972,10 @@ class Scheduler(SchedulerInterface):
             # It contains the request IDs that are finished in between
             # the previous and the current steps.
             finished_req_ids=self.finished_req_ids,
+            finished_req_token_lengths=finished_req_token_lengths,
+            suffix_corpus_excluded_req_ids=(
+                self.finished_req_corpus_excluded_ids & self.finished_req_ids
+            ),
             free_encoder_mm_hashes=self.encoder_cache_manager.get_freed_mm_hashes(),
             encoder_cache_events=self.encoder_cache_manager.take_events() or None,
             encoder_cache_epoch=self._encoder_cache_epoch,
@@ -2117,6 +2128,8 @@ class Scheduler(SchedulerInterface):
             scheduler_output.has_structured_output_requests |= (
                 request.use_structured_output and not request.is_prefill_chunk
             )
+            if request.use_structured_output and not request.is_prefill_chunk:
+                scheduler_output.structured_output_req_ids.add(req_id)
             # Drop from the in-flight-prefill set once it's no longer prefilling.
             if not request.is_prefill_chunk:
                 self._inflight_prefills.discard(request)
@@ -2130,6 +2143,7 @@ class Scheduler(SchedulerInterface):
         # NOTE: We shouldn't just clear() here because it will also affect
         # the scheduler output.
         self.finished_req_ids = set()
+        self.finished_req_corpus_excluded_ids = set()
         self.reset_preempted_req_ids = set()
 
     def _update_request_as_session(
@@ -2895,8 +2909,15 @@ class Scheduler(SchedulerInterface):
                 # Capture finish_reason BEFORE _handle_stopped_request, which may
                 # reset the status to WAITING for streaming requests that continue.
                 finish_reason = request.get_finished_reason()
+                final_token_length = request.num_tokens
                 finished = self._handle_stopped_request(request)
                 if finished:
+                    if (
+                        request.sampling_params is not None
+                        and request.sampling_params.stop
+                    ):
+                        self.finished_req_corpus_excluded_ids.add(req_id)
+                    self.finished_req_token_lengths[req_id] = final_token_length
                     kv_transfer_params, ec_transfer_params = self._free_request(request)
                     aux_objects = request.aux_objects
                     if (
@@ -3585,6 +3606,7 @@ class Scheduler(SchedulerInterface):
                 self.finished_recving_kv_req_ids.discard(request.request_id)
                 self.failed_recving_kv_req_ids.discard(request.request_id)
 
+            self.finished_req_corpus_excluded_ids.add(request.request_id)
             request.status = finished_status
             self._free_request(request, delay_free_blocks=delay_free_blocks)
             if delay_free_blocks:

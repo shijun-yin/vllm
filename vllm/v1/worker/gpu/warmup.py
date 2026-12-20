@@ -645,7 +645,13 @@ def warmup_kernels(
     coordination.
     """
     with _fixed_draft_counts(model_runner):
-        _warmup_kernels(model_runner, worker_execute_model, worker_sample_tokens)
+        # Reuse the first pass's corpus to compile non-empty lookups in the second.
+        _warmup_kernels(
+            model_runner,
+            worker_execute_model,
+            worker_sample_tokens,
+            preserve_spec_state=True,
+        )
         # All PP ranks must run the same forwards to match sends and receives.
         if model_runner.speculative_config is not None:
             # Greedy batches skip logits processing, so rejection kernels
@@ -668,6 +674,7 @@ def _warmup_kernels(
     worker_execute_model: Callable[[SchedulerOutput], Any],
     worker_sample_tokens: Callable[[GrammarOutput | None], Any],
     greedy: bool = False,
+    preserve_spec_state: bool = False,
 ) -> None:
     if model_runner.vllm_config.is_mm_encoder_only:
         return
@@ -871,9 +878,12 @@ def _warmup_kernels(
     cleanup_output = SchedulerOutput.make_empty()
     cleanup_output.finished_req_ids = set(req_ids)
     worker_execute_model(cleanup_output)
-    if model_runner.speculator is not None:
-        # Reset state for drafters that learn across requests.
-        model_runner.speculator.reset_state()
+    if not preserve_spec_state:
+        if model_runner.speculator is not None:
+            # Reset state for drafters that learn across requests.
+            model_runner.speculator.reset_state()
+        if model_runner.splice is not None:
+            model_runner.splice.reset_state()
     model_runner.kv_connector.set_disabled(False)
     if model_runner.kv_block_zeroer is not None:
         model_runner.kv_block_zeroer.zero_block_ids([0])
