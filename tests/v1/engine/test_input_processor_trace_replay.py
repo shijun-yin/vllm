@@ -73,7 +73,7 @@ def test_trace_longer_than_remaining_context_is_truncated():
     assert params.max_tokens == 4
 
 
-def _validate(enable_trace_replay: bool) -> None:
+def _validate(enable_trace_replay: bool, splice_mode: str = "off") -> None:
     """Run _validate_params' trace gating with the rest of verify() stubbed."""
     processor = SimpleNamespace(
         model_config=SimpleNamespace(
@@ -87,7 +87,7 @@ def _validate(enable_trace_replay: bool) -> None:
             _check_supports_watermarking=lambda params: False,
         ),
         resolve_watermarking=lambda params: False,
-        speculative_config=None,
+        speculative_config=SimpleNamespace(suffix_hybrid_mode=splice_mode),
         structured_outputs_config=None,
         diffusion_config=None,
         tokenizer=None,
@@ -105,3 +105,8 @@ def test_trace_request_rejected_when_feature_disabled():
 
 def test_trace_request_accepted_when_feature_enabled():
     _validate(enable_trace_replay=True)
+
+
+def test_trace_request_rejected_with_suffix_splice():
+    with pytest.raises(VLLMValidationError, match="not supported with suffix splice"):
+        _validate(enable_trace_replay=True, splice_mode="splice")

@@ -2705,6 +2705,45 @@ def test_suffix_corpus_excludes_external_abort():
     assert output.finished_req_token_lengths == {}
 
 
+def test_suffix_corpus_excludes_grammar_error(monkeypatch):
+    scheduler = create_scheduler(num_speculative_tokens=1)
+    requests = create_requests(num_requests=2, max_tokens=10)
+    for req in requests:
+        req.num_computed_tokens = req.num_tokens
+        scheduler.requests[req.request_id] = req
+        scheduler.running.append(req)
+        req.status = RequestStatus.RUNNING
+    monkeypatch.setattr(
+        scheduler.structured_output_manager,
+        "accept_tokens",
+        lambda req, tokens: req is not requests[0],
+    )
+    scheduler_output = SchedulerOutput(
+        scheduled_new_reqs=[],
+        scheduled_cached_reqs=CachedRequestData.make_empty(),
+        num_scheduled_tokens={req.request_id: 1 for req in requests},
+        total_num_scheduled_tokens=2,
+        scheduled_encoder_inputs={},
+        scheduled_spec_decode_tokens={req.request_id: [] for req in requests},
+        finished_req_ids=set(),
+        free_encoder_mm_hashes=[],
+    )
+    scheduler.update_from_output(
+        scheduler_output,
+        ModelRunnerOutput(
+            req_ids=[req.request_id for req in requests],
+            sampled_token_ids=[[10], [EOS_TOKEN_ID]],
+            logprobs=None,
+            prompt_logprobs_dict={},
+            pooler_output=[],
+        ),
+    )
+
+    assert requests[0].status == RequestStatus.FINISHED_ERROR
+    output = scheduler.schedule()
+    assert output.suffix_corpus_excluded_req_ids == {requests[0].request_id}
+
+
 def test_check_stop_min_tokens():
     """Test that sampled stop tokens still finish under min_tokens."""
     from vllm.v1.core.sched.utils import check_stop

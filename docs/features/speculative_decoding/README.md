@@ -129,7 +129,7 @@ Splice runs the model drafter for the full batch, then uses the first model
 tokens as a temporary lookup prefix and may replace the remaining tail on the
 GPU. Lookups discard candidates that cannot fill all `K - prefix` tokens before
 ranking them. Splice keeps the model chain when its tail is identical to the
-historical tail, so acceptance feedback is attributed to the model chain.
+historical tail and excludes that candidate from routing comparison feedback.
 
 Acceptance statistics are indexed by source, match-length bucket, and absolute
 draft position. Model and suffix comparisons use the same candidate bucket when
@@ -141,9 +141,9 @@ bound, not just `max_model_len`. Rows without newly sampled tokens, empty
 corpora, blocks without a full continuation, and locally maximal matches skip
 avoidable work. Finished-request corpus ingestion uses the scheduler's final
 trimmed token length, carried with the next completion notification. Requests
-using string `stop` and aborted requests are excluded from the shared corpus so
-front-end-trimmed tokens cannot become other requests' candidates; request-local
-matching is unaffected. Set
+using string `stop`, aborted requests, and requests terminated by an internal
+error are excluded from the shared corpus so trimmed or failed output cannot
+become other requests' candidates; request-local matching is unaffected. Set
 `suffix_hybrid_min_expected_accepted` to add an expected acceptance
 threshold after the statistics mature. Counts are halved every
 `suffix_hybrid_stats_half_life` feedback steps (default 1024).
@@ -153,8 +153,8 @@ fresh comparison samples for both routes. Exploration still requires a valid
 full-length candidate and can override the expected-acceptance threshold.
 
 Splice requires greedy drafting and standard verification. It does not support
-adaptive verification, `prefill_context_kv_only`, watermarking, DBO,
-microbatching, pipeline parallelism, prefill context parallelism, or decode
+adaptive verification, `prefill_context_kv_only`, watermarking, trace replay,
+DBO, microbatching, pipeline parallelism, prefill context parallelism, or decode
 context parallelism. The prefix
 must be positive and smaller than
 `num_speculative_tokens`. The minimum match length must be positive and no

@@ -235,6 +235,14 @@ class InputProcessor:
                     "enabled. Start the engine with --enable-trace-replay "
                     "to use it."
                 )
+            if (
+                params.trace_decode_token_ids
+                and self.speculative_config is not None
+                and self.speculative_config.suffix_hybrid_mode == "splice"
+            ):
+                raise VLLMValidationError(
+                    "trace_decode_token_ids is not supported with suffix splice."
+                )
             # Resolved last so that feature gates above report the missing
             # feature rather than its incompatibility with watermarking.
             watermarking = self.resolve_watermarking(params)
