@@ -7,15 +7,15 @@ Add opt-in suffix splicing for single-module MTP, standard DFlash, and DFlash2. 
 - Adds `suffix_hybrid_mode="splice"` with request-local and optional cross-request history, disabled by default.
 - Reuses suffix acceptance feedback to choose between native and suffix tails, with structured-output rows kept on native drafts.
 - Covers scheduler-trimmed corpus ingestion, stop/abort exclusion, request-slot lifecycle, and non-empty-corpus JIT warmup.
-- Explicitly rejects unsupported adaptive verification, `prefill_context_kv_only`, watermarking, DBO/microbatching, pipeline parallelism, prefill context parallelism, and decode context parallelism.
+- Explicitly rejects unsupported adaptive verification, `prefill_context_kv_only`, watermarking, trace replay, DBO/microbatching, pipeline parallelism, prefill context parallelism, and decode context parallelism.
 - On RTX 5070 Ti, B4 four-seed mean throughput improves by 28.55% on Blazedit, 6.30% on Coding, and 16.90% on RAG. All 16 pure/splice runs completed, and every measured batch/dataset has positive mean throughput gain; full per-seed ranges are reported below.
 - On H20, all 16 corresponding runs also completed. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads.
 
 ## Validation
 
-Validation commands and raw summaries are below. The latest tests ran on commit `bc89323b03b39a46f2c270bde3a5d7883873eb5e`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `ea68c98098da5306528856dae85b452f7a64dcfa`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `bc89323b03b39a46f2c270bde3a5d7883873eb5e`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `ea68c98098da5306528856dae85b452f7a64dcfa`. On this branch:
 
 - Ruff 0.17.2 check and format pass for all 20 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -42,7 +42,7 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   ```
 
   ```text
-  373 passed, 3 deselected in 590.33s (0:09:50)
+  374 passed, 3 deselected in 149.51s (0:02:29)
   ```
 
   The three deselected cases require a multi-GPU PP world.
@@ -63,7 +63,7 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   1 passed in 210.19s
   ```
 
-- Review follow-up validation: default CUDA and batch-invariant real-switch sampling in sync/async modes (`1 passed in 228.45s` for default-sync and `3 passed in 753.19s` for the remaining modes), six synthetic affected-position/coverage checks, shutdown weak-reference release (`1 passed in 49.06s`), and a real feedback-trace smoke with code-SHA metadata. Applicable pre-commit hooks pass; shellcheck does not match any changed file and its external download was unavailable.
+- Review follow-up validation: default CUDA and batch-invariant real-switch sampling in sync/async modes (`1 passed in 228.45s` for default-sync and `3 passed in 753.19s` for the remaining modes), nine synthetic affected-position/coverage checks, shutdown weak-reference release (`1 passed in 49.06s`), and a real feedback-trace smoke with code-SHA metadata. The latest finite-value/coverage checker was rerun only for synthetic tests; its real-model suite was not rerun because E2E execution was paused by the user. Applicable pre-commit hooks pass; shellcheck does not match any changed file and its external download was unavailable.
 
 - MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion:
 
@@ -234,7 +234,7 @@ and are not independent splice events.
 
 ## Details
 
-The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton. Identical-tail candidates are excluded from routing comparison feedback, PCP is rejected explicitly, and runner shutdown releases the splice reference. The sampling probe checks the first genuinely different draft position and its actual verification coverage.
+The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton. Identical-tail candidates are excluded from routing comparison feedback, PCP and trace replay are rejected explicitly, and runner shutdown releases the splice reference. Internal-error responses are excluded from corpus ingestion. The sampling probe checks the first genuinely different draft position, later accepted/rejected positions, actual verification coverage, finite logprobs, and minimum pair coverage.
 
 Shared-corpus routing statistics can affect performance across otherwise unrelated traffic. Dense history additionally requires `max_num_seqs * max_model_len * 4` bytes plus corpus and lookup scratch memory. Throughput gains remain workload-dependent, so the feature stays opt-in rather than changing default speculation behavior. These limitations and all unsupported configurations are documented in the rendered speculative-decoding guide.
 

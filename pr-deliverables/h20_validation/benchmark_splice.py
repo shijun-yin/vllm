@@ -13,6 +13,7 @@ import torch
 from datasets import load_dataset
 from transformers import AutoTokenizer
 
+import vllm
 from vllm import LLM, SamplingParams
 
 ROOT = Path("/root/qwen35-9b-deploy")
@@ -708,11 +709,6 @@ def main():
     parser.add_argument("--num-speculative-tokens", type=int)
     parser.add_argument("--prefix-len", type=int, default=1)
     parser.add_argument("--corpus-tokens", type=int, default=65536)
-    parser.add_argument(
-        "--corpus-key-mode",
-        choices=["dual", "four", "four_fallback"],
-        default="dual",
-    )
     parser.add_argument("--seed-base", type=int, default=91000)
     parser.add_argument("--quality-profile", action="store_true")
     parser.add_argument("--feedback-trace", action="store_true")
@@ -842,14 +838,23 @@ def main():
             "hybrid_stats": llm.collective_rpc("read_hybrid_stats")[0],
         }
     try:
+        source = ROOT / "vllm-pr-main"
         code_sha = subprocess.check_output(
-            ["git", "-C", str(ROOT / "vllm-pr-main"), "rev-parse", "HEAD"],
-            text=True,
+            ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
+        ).strip()
+        code_diff = subprocess.check_output(["git", "-C", str(source), "diff"])
+        code_status = subprocess.check_output(
+            ["git", "-C", str(source), "status", "--porcelain"], text=True
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         code_sha = None
+        code_diff = b""
+        code_status = ""
     output = {
         "code_sha": code_sha,
+        "code_dirty": bool(code_status),
+        "code_diff_sha256": hashlib.sha256(code_diff).hexdigest(),
+        "code_path": vllm.__file__,
         "speculative_config": spec,
         "family": args.family,
         "mode": args.mode,
@@ -868,7 +873,6 @@ def main():
         "max_tokens": args.max_tokens,
         "prefix_len": args.prefix_len,
         "corpus_tokens": args.corpus_tokens,
-        "corpus_key_mode": args.corpus_key_mode,
         "seed_base": args.seed_base,
         "quality_profile": args.quality_profile or None,
         "feedback_trace": args.feedback_trace or None,

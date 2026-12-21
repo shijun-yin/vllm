@@ -57,7 +57,6 @@ def main():
         "target_revision",
         "draft_revision",
         "num_speculative_tokens",
-        "corpus_key_mode",
         "seed_base",
         "quality_profile",
         "feedback_trace",
