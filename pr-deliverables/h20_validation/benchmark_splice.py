@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import random
+import subprocess
 import time
 from collections import Counter, defaultdict
 from itertools import pairwise
@@ -254,11 +255,6 @@ class SuffixQualityProfiler:
             return original_add(req_index, new_req_data)
 
         def publish(input_batch, model_drafts, suffix_drafts, num_sampled, k):
-            skips_before = (
-                self.splice.cooldown_skips.clone()
-                if self.record_trace and self.splice.no_gain_cooldown > 0
-                else None
-            )
             drafts = original_publish(
                 input_batch, model_drafts, suffix_drafts, num_sampled, k
             )
@@ -292,16 +288,6 @@ class SuffixQualityProfiler:
                 trial = self.pending[req_index]
                 if self.record_trace:
                     self._add_trace_metadata(trial, input_batch, row, req_index, k)
-                    trial["cooled"] = (
-                        bool(
-                            self.splice.cooldown_skips[
-                                trial["source"], req_index
-                            ].item()
-                            - skips_before[trial["source"], req_index].item()
-                        )
-                        if skips_before is not None
-                        else False
-                    )
                 divergence = next(
                     index
                     for index, (left, right) in enumerate(
@@ -418,7 +404,6 @@ class SuffixQualityProfiler:
                 not bool(value)
                 for value in input_batch.is_prefilling_np[: input_batch.num_reqs]
             ),
-            cooldown=int(self.splice.cooldown[source, req_index].item()),
             native_expected=float(model_survival.sum().item()),
             splice_expected=float(splice_survival.sum().item()),
             history_observed=int(suffix[prefix_len, 1].item()),
@@ -488,20 +473,11 @@ class SpecStateExtension:
         splice = self.model_runner.splice
         if splice is None:
             return None
-        no_gain_events = [0, 0]
-        cooldown_skips = [0, 0]
-        recoveries = [0, 0]
         return {
             "model_accepted": int(splice.model_stats[..., 0].sum().item()),
             "model_observed": int(splice.model_stats[..., 1].sum().item()),
             "suffix_accepted": int(splice.suffix_stats[..., 0].sum().item()),
             "suffix_observed": int(splice.suffix_stats[..., 1].sum().item()),
-            "no_gain_events": sum(no_gain_events),
-            "cooldown_skips": sum(cooldown_skips),
-            "recoveries": sum(recoveries),
-            "no_gain_events_by_source": no_gain_events,
-            "cooldown_skips_by_source": cooldown_skips,
-            "recoveries_by_source": recoveries,
         }
 
     def enable_stage_profile(self, record_events=True):
@@ -737,9 +713,6 @@ def main():
         choices=["dual", "four", "four_fallback"],
         default="dual",
     )
-    parser.add_argument("--parallel-lookup", action="store_true")
-    parser.add_argument("--no-gain-cooldown", type=int, default=0)
-    parser.add_argument("--immature-trial-interval", type=int, default=0)
     parser.add_argument("--seed-base", type=int, default=91000)
     parser.add_argument("--quality-profile", action="store_true")
     parser.add_argument("--feedback-trace", action="store_true")
@@ -868,7 +841,16 @@ def main():
             "waves": waves,
             "hybrid_stats": llm.collective_rpc("read_hybrid_stats")[0],
         }
+    try:
+        code_sha = subprocess.check_output(
+            ["git", "-C", str(ROOT / "vllm-pr-main"), "rev-parse", "HEAD"],
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        code_sha = None
     output = {
+        "code_sha": code_sha,
+        "speculative_config": spec,
         "family": args.family,
         "mode": args.mode,
         "model": str(model),
@@ -887,9 +869,6 @@ def main():
         "prefix_len": args.prefix_len,
         "corpus_tokens": args.corpus_tokens,
         "corpus_key_mode": args.corpus_key_mode,
-        "parallel_lookup": args.parallel_lookup,
-        "no_gain_cooldown": args.no_gain_cooldown,
-        "immature_trial_interval": args.immature_trial_interval,
         "seed_base": args.seed_base,
         "quality_profile": args.quality_profile or None,
         "feedback_trace": args.feedback_trace or None,

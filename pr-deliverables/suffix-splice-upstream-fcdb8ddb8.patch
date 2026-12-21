@@ -23,7 +23,7 @@ index 0d65a28d33..1eb1e34071 100644
        - vllm/v1/worker/gpu/sample/
        - vllm/v1/worker/gpu/spec_decode/
 diff --git a/docs/features/speculative_decoding/README.md b/docs/features/speculative_decoding/README.md
-index 7ca649de11..21bc82df43 100644
+index 7ca649de11..5863f63b7a 100644
 --- a/docs/features/speculative_decoding/README.md
 +++ b/docs/features/speculative_decoding/README.md
 @@ -18,6 +18,7 @@ vLLM supports a variety of methods of speculative decoding. Model-based methods
@@ -34,7 +34,7 @@ index 7ca649de11..21bc82df43 100644
  - [Hidden State Extraction](extract_hidden_states.md)
  - [Custom Speculators (Experimental)](#custom-speculators-experimental)
  - [Dynamic Speculative Decoding](dynamic_speculative_decoding.md)
-@@ -87,6 +88,86 @@ Draft sampling defaults to `greedy`; set `draft_sample_method` to
+@@ -87,6 +88,87 @@ Draft sampling defaults to `greedy`; set `draft_sample_method` to
  Set `enable_adaptive_verification` to `true` in the speculative config to
  enable [adaptive verification](adaptive_verification.md).
  
@@ -104,7 +104,8 @@ index 7ca649de11..21bc82df43 100644
 +
 +Splice requires greedy drafting and standard verification. It does not support
 +adaptive verification, `prefill_context_kv_only`, watermarking, DBO,
-+microbatching, pipeline parallelism, or decode context parallelism. The prefix
++microbatching, pipeline parallelism, prefill context parallelism, or decode
++context parallelism. The prefix
 +must be positive and smaller than
 +`num_speculative_tokens`. The minimum match length must be positive and no
 +greater than `suffix_decoding_max_tree_depth`. The expected acceptance threshold
@@ -135,10 +136,10 @@ index 65194672f6..2fe6fb8e8f 100644
  ## Adaptive verification
  
 diff --git a/tests/test_config.py b/tests/test_config.py
-index ed4ca1ea1c..5df5513bd7 100644
+index ed4ca1ea1c..5018e38c1e 100644
 --- a/tests/test_config.py
 +++ b/tests/test_config.py
-@@ -1540,6 +1540,54 @@ def test_suffix_config_defaults():
+@@ -1540,6 +1540,55 @@ def test_suffix_config_defaults():
          SpeculativeConfig(method="suffix", suffix_decoding_corpus_tokens=-1)
  
  
@@ -165,6 +166,7 @@ index ed4ca1ea1c..5df5513bd7 100644
 +    [
 +        ("pipeline_parallel_size", "pipeline parallelism"),
 +        ("decode_context_parallel_size", "decode context parallelism"),
++        ("prefill_context_parallel_size", "prefill context parallelism"),
 +    ],
 +)
 +def test_suffix_splice_rejects_unvalidated_parallelism(tmp_path, field, match):
@@ -193,7 +195,7 @@ index ed4ca1ea1c..5df5513bd7 100644
  def test_model_runner_supports_custom_logits_processors():
      config = VllmConfig()
      config.model_config = cast(
-@@ -2949,9 +2997,7 @@ def test_draft_model_enables_async_scheduling_by_default():
+@@ -2949,9 +2998,7 @@ def test_draft_model_enables_async_scheduling_by_default():
      assert cfg.scheduler_config.async_scheduling is True
  
  
@@ -204,7 +206,7 @@ index ed4ca1ea1c..5df5513bd7 100644
      from transformers import LlamaConfig
  
      common = dict(
-@@ -2973,7 +3019,7 @@ def test_dflash_allows_async_scheduling(tmp_path: Path):
+@@ -2973,7 +3020,7 @@ def test_dflash_allows_async_scheduling(tmp_path: Path):
          draft_path / "config.json",
          dict(
              common,
@@ -213,7 +215,7 @@ index ed4ca1ea1c..5df5513bd7 100644
              model_type="qwen3",
              num_hidden_layers=1,
              layer_types=["sliding_attention"],
-@@ -2989,16 +3035,31 @@ def test_dflash_allows_async_scheduling(tmp_path: Path):
+@@ -2989,16 +3036,31 @@ def test_dflash_allows_async_scheduling(tmp_path: Path):
              ),
          ),
      )
@@ -247,7 +249,7 @@ index ed4ca1ea1c..5df5513bd7 100644
      )
      cfg = VllmConfig(
          model_config=model_config,
-@@ -3011,9 +3072,52 @@ def test_dflash_allows_async_scheduling(tmp_path: Path):
+@@ -3011,9 +3073,52 @@ def test_dflash_allows_async_scheduling(tmp_path: Path):
      )
  
      assert speculative_config.method == "dflash"
@@ -300,7 +302,7 @@ index ed4ca1ea1c..5df5513bd7 100644
  @pytest.mark.skip_global_cleanup
  @pytest.mark.parametrize("tp_size", [1, 2])
  @pytest.mark.parametrize("target_ep", [False, True], ids=["ep-off", "ep-on"])
-@@ -5694,6 +5798,21 @@ def _watermarked_vllm_config() -> VllmConfig:
+@@ -5694,6 +5799,21 @@ def _watermarked_vllm_config() -> VllmConfig:
      return config
  
  
@@ -843,16 +845,18 @@ index 8113a0b2cb..9f371a6778 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..0ac8370cf1 100644
+index 7cbe482761..0cfb904eff 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-@@ -1,50 +1,58 @@
+@@ -1,50 +1,60 @@
  # SPDX-License-Identifier: Apache-2.0
  # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
  
 -from collections import Counter
++import gc
 +import json
 +import math
++import weakref
 +from collections import Counter, defaultdict
 +from statistics import median
 +from typing import TYPE_CHECKING, Any
@@ -920,7 +924,7 @@ index 7cbe482761..0ac8370cf1 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +70,431 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +72,543 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -1018,13 +1022,29 @@ index 7cbe482761..0ac8370cf1 100644
 +                ):
 +                    if req_index < 0 or not splice.last_use_suffix[req_index].item():
 +                        continue
++                    native_draft = model_drafts[batch_index, :k].cpu().tolist()
++                    final_draft = drafts[batch_index, :k].cpu().tolist()
++                    first_difference = next(
++                        (
++                            index
++                            for index, (native, final) in enumerate(
++                                zip(native_draft, final_draft, strict=True)
++                            )
++                            if native != final
++                        ),
++                        k,
++                    )
++                    if first_difference == k:
++                        continue
 +                    self.splice_pending[req_index] = {
 +                        "request_id": req_states.index_to_req_id[req_index].split(
 +                            "-", 1
 +                        )[0],
 +                        "start": int(req_states.total_len.gpu[req_index].item())
 +                        - int(req_states.prompt_len.np[req_index]),
-+                        "draft": drafts[batch_index, :k].cpu().tolist(),
++                        "native_draft": native_draft,
++                        "draft": final_draft,
++                        "first_difference": first_difference,
 +                        "prefix_len": splice.prefix_len,
 +                    }
 +            return drafts
@@ -1034,7 +1054,9 @@ index 7cbe482761..0ac8370cf1 100644
 +                event = self.splice_pending.pop(req_index, None)
 +                if event is None:
 +                    continue
-+                event["accepted"] = int(num_sampled[batch_index].item()) - 1
++                accepted = int(num_sampled[batch_index].item()) - 1
++                event["accepted"] = accepted
++                event["verified"] = accepted + int(num_rejected[batch_index].item())
 +                event["rejected"] = bool(num_rejected[batch_index].item())
 +                self.splice_events.append(event)
 +            return original_prepare(input_batch, num_sampled, num_rejected)
@@ -1080,20 +1102,40 @@ index 7cbe482761..0ac8370cf1 100644
 +        "rejected": set(),
 +    }
 +    event_logprobs = []
++    reached_events = 0
++    missing_outputs = 0
 +    for event in events:
++        for field in (
++            "native_draft",
++            "draft",
++            "first_difference",
++            "accepted",
++            "verified",
++            "rejected",
++        ):
++            assert field in event, f"Missing probe field: {field}"
++        draft_offset = event["first_difference"]
++        accepted = event["accepted"]
++        verified = event["verified"]
++        assert 0 <= draft_offset < len(event["draft"])
++        assert event["native_draft"][:draft_offset] == event["draft"][:draft_offset]
++        assert event["native_draft"][draft_offset] != event["draft"][draft_offset]
++        if verified <= draft_offset or accepted < draft_offset:
++            continue
++        positions = []
++        if accepted > draft_offset:
++            positions.append(("accepted", draft_offset))
++        if event["rejected"] and accepted == draft_offset:
++            positions.append(("rejected", draft_offset))
++        if not positions:
++            continue
++        reached_events += 1
 +        output = splice_outputs[event["request_id"]]
 +        token_ids = output.outputs[0].token_ids
-+        positions = [
-+            ("accepted", position)
-+            for position in range(event["prefix_len"], event["accepted"])
-+        ]
-+        if event["rejected"] and event["prefix_len"] <= event["accepted"] < len(
-+            event["draft"]
-+        ):
-+            positions.append(("rejected", event["accepted"]))
 +        for kind, draft_offset in positions:
 +            position = event["start"] + draft_offset
 +            if position >= len(token_ids):
++                missing_outputs += 1
 +                continue
 +            if kind == "accepted":
 +                assert token_ids[position] == event["draft"][draft_offset], (
@@ -1121,6 +1163,10 @@ index 7cbe482761..0ac8370cf1 100644
 +            assert_grammar_distribution_unchanged(
 +                Counter(samples["native"]), Counter(samples["splice"])
 +            )
++            if "native_repeat" in samples:
++                assert_grammar_distribution_unchanged(
++                    Counter(samples["native"]), Counter(samples["native_repeat"])
++                )
 +            compared[kind] += 1
 +            distribution_groups.append(
 +                {
@@ -1154,14 +1200,18 @@ index 7cbe482761..0ac8370cf1 100644
 +    assert all(matched.values()), f"Insufficient affected logprob checks: {matched}"
 +    logprob_report = {}
 +    for (kind, mode), errors in logprob_errors.items():
-+        drift = median(errors)
++        drift = max(errors)
 +        assert drift <= 0.1, f"{kind} logprob drift at {mode}: {drift}; errors={errors}"
 +        logprob_report[f"{kind}:{mode}"] = {
 +            "matches": matched[kind, mode],
-+            "median_absolute_error": drift,
++            "median_absolute_error": median(errors),
++            "p95_absolute_error": sorted(errors)[int(0.95 * (len(errors) - 1))],
++            "max_absolute_error": drift,
 +        }
 +    return {
 +        "events": len(events),
++        "reached_events": reached_events,
++        "missing_outputs": missing_outputs,
 +        "distribution_groups": distribution_groups,
 +        "logprobs": logprob_report,
 +    }
@@ -1184,17 +1234,47 @@ index 7cbe482761..0ac8370cf1 100644
 +
 +def _splice_test_output(request_id, second_logprob):
 +    return _splice_sequence_output(
-+        request_id, [10, 20, 30], [-0.1, -0.15, second_logprob]
++        request_id, [10, 20, 31], [-0.1, -0.15, second_logprob]
 +    )
 +
 +
++def _splice_probe_events(start):
++    common = {
++        "start": start,
++        "native_draft": [10, 20, 30],
++        "draft": [10, 20, 31],
++        "first_difference": 2,
++        "prefix_len": 1,
++    }
++    return [
++        {
++            **common,
++            "request_id": f"req-{index}",
++            "accepted": 3,
++            "verified": 3,
++            "rejected": False,
++        }
++        for index in range(10)
++    ] + [
++        {
++            **common,
++            "request_id": f"req-{index}",
++            "accepted": 2,
++            "verified": 3,
++            "rejected": True,
++        }
++        for index in range(10)
++    ]
++
++
 +def _splice_nonzero_start_case(logprob_position=None, accepted_token_mutation=False):
-+    base_tokens = [1, 2, 3, 10, 20, 30]
++    base_tokens = [1, 2, 3, 10, 20, 31]
 +    base_logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2]
 +    splice_tokens = list(base_tokens)
++    splice_tokens[-1] = 31
 +    splice_logprobs = list(base_logprobs)
 +    if accepted_token_mutation:
-+        splice_tokens[4] = 99
++        splice_tokens[5] = 99
 +    if logprob_position is not None:
 +        splice_logprobs[logprob_position] = -10.0
 +    outputs_by_mode = {
@@ -1211,18 +1291,7 @@ index 7cbe482761..0ac8370cf1 100644
 +            for index in range(10)
 +        ],
 +    }
-+    events = [
-+        {
-+            "request_id": f"req-{index}",
-+            "start": 3,
-+            "draft": [10, 20, 31],
-+            "accepted": 2,
-+            "rejected": True,
-+            "prefix_len": 1,
-+        }
-+        for index in range(10)
-+    ]
-+    return outputs_by_mode, events
++    return outputs_by_mode, _splice_probe_events(start=3)
 +
 +
 +def test_splice_affected_logprobs_rejects_mutation():
@@ -1231,25 +1300,11 @@ index 7cbe482761..0ac8370cf1 100644
 +        "native": [_splice_test_output(f"req-{index}", -0.2) for index in range(10)],
 +        "splice": [_splice_test_output(f"req-{index}", -0.5) for index in range(10)],
 +    }
-+    events = [
-+        {
-+            "request_id": f"req-{index}",
-+            "start": 0,
-+            "draft": [10, 20, 31],
-+            "accepted": 2,
-+            "rejected": True,
-+            "prefix_len": 1,
-+        }
-+        for index in range(10)
-+    ]
-+    with pytest.raises(AssertionError, match="rejected logprob drift"):
-+        check_splice_affected_positions(outputs_by_mode, events)
++    with pytest.raises(AssertionError, match="logprob drift"):
++        check_splice_affected_positions(outputs_by_mode, _splice_probe_events(start=0))
 +
 +
-+@pytest.mark.parametrize(
-+    ("position", "message"),
-+    [(4, "accepted logprob drift"), (5, "rejected logprob drift")],
-+)
++@pytest.mark.parametrize(("position", "message"), [(5, "accepted logprob drift")])
 +def test_splice_affected_rejects_nonzero_start_mutation(position, message):
 +    outputs_by_mode, events = _splice_nonzero_start_case(position)
 +    with pytest.raises(AssertionError, match=message):
@@ -1259,23 +1314,52 @@ index 7cbe482761..0ac8370cf1 100644
 +def test_splice_affected_ignores_pre_start_mutation():
 +    outputs_by_mode, events = _splice_nonzero_start_case(logprob_position=2)
 +    report = check_splice_affected_positions(outputs_by_mode, events)
-+    assert report["events"] == 10
-+    assert {group["position"] for group in report["distribution_groups"]} == {4, 5}
++    assert report["events"] == 20
++    assert {group["position"] for group in report["distribution_groups"]} == {5}
 +    assert report["logprobs"]["accepted:target"]["matches"] == 10
 +
 +
 +def test_splice_affected_checks_accepted_draft_token():
 +    outputs_by_mode, events = _splice_nonzero_start_case(accepted_token_mutation=True)
-+    with pytest.raises(AssertionError, match="Accepted draft mismatch at 4"):
++    with pytest.raises(AssertionError, match="Accepted draft mismatch at 5"):
++        check_splice_affected_positions(outputs_by_mode, events)
++
++
++def test_splice_affected_rejects_single_logprob_outlier():
++    outputs_by_mode, events = _splice_nonzero_start_case()
++    outputs_by_mode["splice"][0].outputs[0].logprobs[5][31] = Logprob(-10.0)
++    with pytest.raises(AssertionError, match="logprob drift"):
++        check_splice_affected_positions(outputs_by_mode, events)
++
++
++def test_splice_affected_rejects_common_prefix_only_coverage():
++    outputs_by_mode, events = _splice_nonzero_start_case()
++    for event in events:
++        event["accepted"] = 1
++        event["verified"] = 2
++        event["rejected"] = True
++    with pytest.raises(AssertionError, match="Insufficient affected distribution"):
 +        check_splice_affected_positions(outputs_by_mode, events)
 +
 +
 +@pytest.mark.parametrize("async_scheduling", [False, True], ids=["sync", "async"])
++@pytest.mark.parametrize(
++    "batch_invariant",
++    [
++        False,
++        pytest.param(
++            True,
++            marks=pytest.mark.skipif(
++                not current_platform.is_cuda(), reason="requires CUDA"
++            ),
++        ),
++    ],
++    ids=["default", "invariant"],
++)
 +@single_gpu_only
 +def test_splice_real_switch_preserves_sampling_distribution(
-+    async_scheduling, vllm_runner, monkeypatch: pytest.MonkeyPatch
++    async_scheduling, batch_invariant, vllm_runner, monkeypatch: pytest.MonkeyPatch
 +):
-+    batch_invariant = current_platform.is_cuda()
 +    monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
 +    monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
 +    splice_config = {
@@ -1300,6 +1384,7 @@ index 7cbe482761..0ac8370cf1 100644
 +    for mode, config in (
 +        ("target", None),
 +        ("native", native_config),
++        ("native_repeat", native_config),
 +        ("splice", splice_config),
 +    ):
 +        runner_kwargs = {}
@@ -1349,15 +1434,46 @@ index 7cbe482761..0ac8370cf1 100644
 +    print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 +
 +
++class SpliceShutdownProbe:
++    def check_splice_shutdown(self):
++        runner = self.model_runner
++        splice_ref = weakref.ref(runner.splice)
++        runner.shutdown()
++        gc.collect()
++        return runner.splice is None and splice_ref() is None
++
++
++@single_gpu_only
++def test_splice_shutdown_releases_runner_reference(vllm_runner):
++    with vllm_runner(
++        "Qwen/Qwen3-4B-FP8",
++        speculative_config={
++            "method": "dflash",
++            "model": "z-lab/Qwen3-4B-DFlash-b16",
++            "num_speculative_tokens": 3,
++            "draft_sample_method": "greedy",
++            "rejection_sample_method": "standard",
++            "suffix_hybrid_mode": "splice",
++            "suffix_decoding_corpus_tokens": 65536,
++        },
++        worker_extension_cls=f"{__name__}.SpliceShutdownProbe",
++        enforce_eager=True,
++        enable_prefix_caching=False,
++        gpu_memory_utilization=0.8,
++        max_model_len=256,
++    ) as runner:
++        assert all(runner.llm.collective_rpc("check_splice_shutdown"))
++
++
  def assert_grammar_distribution_unchanged(counts1: Counter[str], counts2: Counter[str]):
      outcomes = sorted(counts1.keys() | counts2.keys())
      row1 = [counts1[outcome] for outcome in outcomes]
 diff --git a/tests/v1/spec_decode/test_hybrid_speculator.py b/tests/v1/spec_decode/test_hybrid_speculator.py
 new file mode 100644
-index 0000000000..72df25979a
+index 0000000000..fa46a64edb
 --- /dev/null
 +++ b/tests/v1/spec_decode/test_hybrid_speculator.py
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,483 @@
 +# SPDX-License-Identifier: Apache-2.0
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 +
@@ -1471,6 +1587,77 @@ index 0000000000..72df25979a
 +    assert suffix_stats[3, 1].cpu().tolist() == [0, 1]
 +    assert suffix_stats.sum().item() == 1
 +    assert last_valid[2].item() == 0
++
++
++@pytest.mark.parametrize(
++    ("num_sampled", "num_rejected"), [(3, 0), (1, 1)], ids=["accept", "reject"]
++)
++def test_splice_identical_tail_does_not_update_comparison_stats(
++    num_sampled, num_rejected
++):
++    k = 3
++    model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
++    suffix = model[:, 1:].clone()
++    model_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
++    suffix_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
++    model_stats[3, :, 0] = 1
++    model_stats[3, :, 1] = 10
++    suffix_stats[3, :, 0] = 4
++    suffix_stats[3, :, 1] = 10
++    model_before = model_stats.clone()
++    suffix_before = suffix_stats.clone()
++    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
++    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
++    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
++    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
++    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
++    _hybrid_route_publish_kernel[(1,)](
++        torch.full((1,), k - 1, dtype=torch.int32, device=DEVICE),
++        torch.tensor([4], dtype=torch.int32, device=DEVICE),
++        torch.zeros(1, dtype=torch.int32, device=DEVICE),
++        model,
++        model.stride(0),
++        suffix,
++        suffix.stride(0),
++        model_stats,
++        suffix_stats,
++        torch.zeros(1, dtype=torch.bool, device=DEVICE),
++        idx_mapping,
++        torch.ones(1, dtype=torch.int32, device=DEVICE),
++        0,
++        output,
++        output.stride(0),
++        last_use_suffix,
++        last_buckets,
++        last_valid,
++        MIN_MATCH=4,
++        K=k,
++        STATS_K=k,
++        K_PO2=4,
++        PREFIX=1,
++        QUALITY_GATE=False,
++        MIN_EXPECTED=0.0,
++        EXPLORATION_INTERVAL=0,
++    )
++    assert not last_use_suffix[2].item()
++    assert last_buckets[2].item() == -1
++
++    _hybrid_observe_kernel[(1,)](
++        idx_mapping,
++        torch.zeros(1, dtype=torch.bool, device=DEVICE),
++        torch.tensor([num_sampled], dtype=torch.int32, device=DEVICE),
++        torch.tensor([num_rejected], dtype=torch.int32, device=DEVICE),
++        model_stats,
++        suffix_stats,
++        last_use_suffix,
++        last_buckets,
++        last_valid,
++        K=k,
++        K_PO2=4,
++        PREFIX=1,
++    )
++    assert torch.equal(model_stats, model_before)
++    assert torch.equal(suffix_stats, suffix_before)
 +
 +
 +def _route_single(
@@ -1964,7 +2151,7 @@ index 78838b62ce..9f60eb168e 100644
          probe = SimpleNamespace(
              method=fields["method"],
 diff --git a/vllm/config/speculative.py b/vllm/config/speculative.py
-index a6607f1e8c..98a3ce8f36 100644
+index a6607f1e8c..8583cbb274 100644
 --- a/vllm/config/speculative.py
 +++ b/vllm/config/speculative.py
 @@ -602,6 +602,27 @@ class SpeculativeConfig:
@@ -2008,7 +2195,7 @@ index a6607f1e8c..98a3ce8f36 100644
              "draft_load_config",
              "rejection_sample_method",
              "synthetic_acceptance_rates",
-@@ -1601,6 +1628,95 @@ class SpeculativeConfig:
+@@ -1601,6 +1628,100 @@ class SpeculativeConfig:
                  "materializes. Disable one of them."
              )
  
@@ -2094,6 +2281,11 @@ index a6607f1e8c..98a3ce8f36 100644
 +            if parallel is not None and parallel.decode_context_parallel_size > 1:
 +                raise ValueError(
 +                    "Suffix splice decoding does not support decode context "
++                    "parallelism."
++                )
++            if parallel is not None and parallel.prefill_context_parallel_size > 1:
++                raise ValueError(
++                    "Suffix splice decoding does not support prefill context "
 +                    "parallelism."
 +                )
 +            if parallel is not None and parallel.use_ubatching:
@@ -2240,7 +2432,7 @@ index f8b41beaf8..8ba0313a0c 100644
      # Per-Mamba-group explicit prefill checkpoints indexed by batch row:
      # group_id -> {row_idx: (checkpoint_offset, checkpoint_block_id)}.
 diff --git a/vllm/v1/worker/gpu/model_runner.py b/vllm/v1/worker/gpu/model_runner.py
-index d28dda726f..df1bbeaf7f 100644
+index d28dda726f..9a89c60c72 100644
 --- a/vllm/v1/worker/gpu/model_runner.py
 +++ b/vllm/v1/worker/gpu/model_runner.py
 @@ -301,9 +301,12 @@ class GPUModelRunner(LoRAModelRunnerMixin):
@@ -2337,6 +2529,14 @@ index d28dda726f..df1bbeaf7f 100644
              if self.pcp_manager is not None:
                  self.pcp_manager.sync_drafts(
                      draft_tokens, input_batch.idx_mapping, self.speculator.draft_logits
+@@ -2620,6 +2651,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
+         if speculator is not None:
+             speculator.shutdown()
+             self.speculator = None
++        self.splice = None
+         if hasattr(self, "model"):
+             clear_layer_kv_caches(self.model.modules())
+             remove_bytecode_hooks(self.model)
 diff --git a/vllm/v1/worker/gpu/spec_decode/__init__.py b/vllm/v1/worker/gpu/spec_decode/__init__.py
 index 6ec9afdd41..d1fbff4028 100644
 --- a/vllm/v1/worker/gpu/spec_decode/__init__.py
@@ -2379,7 +2579,7 @@ index 0000000000..208f01a7cb
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 diff --git a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 new file mode 100644
-index 0000000000..b69d61e1d1
+index 0000000000..4d4662d15e
 --- /dev/null
 +++ b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 @@ -0,0 +1,368 @@
@@ -2530,7 +2730,7 @@ index 0000000000..b69d61e1d1
 +    out = tl.where(take_suffix, suffix, model)
 +    tl.store(output_ptr + b * output_stride + k, out, mask=mask)
 +    tl.store(last_use_suffix_ptr + req, use_suffix)
-+    tl.store(last_buckets_ptr + req, tl.where(valid, bucket, -1))
++    tl.store(last_buckets_ptr + req, tl.where(valid & different_tail, bucket, -1))
 +    tl.store(last_valid_ptr + req, tl.where(tl.load(num_sampled_ptr + b) > 0, K, 0))
 +
 +

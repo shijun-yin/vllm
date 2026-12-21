@@ -7,28 +7,28 @@ Add opt-in suffix splicing for single-module MTP, standard DFlash, and DFlash2. 
 - Adds `suffix_hybrid_mode="splice"` with request-local and optional cross-request history, disabled by default.
 - Reuses suffix acceptance feedback to choose between native and suffix tails, with structured-output rows kept on native drafts.
 - Covers scheduler-trimmed corpus ingestion, stop/abort exclusion, request-slot lifecycle, and non-empty-corpus JIT warmup.
-- Explicitly rejects unsupported adaptive verification, `prefill_context_kv_only`, watermarking, DBO/microbatching, pipeline parallelism, and decode context parallelism.
+- Explicitly rejects unsupported adaptive verification, `prefill_context_kv_only`, watermarking, DBO/microbatching, pipeline parallelism, prefill context parallelism, and decode context parallelism.
 - On RTX 5070 Ti, B4 four-seed mean throughput improves by 28.55% on Blazedit, 6.30% on Coding, and 16.90% on RAG. All 16 pure/splice runs completed, and every measured batch/dataset has positive mean throughput gain; full per-seed ranges are reported below.
 - On H20, all 16 corresponding runs also completed. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads.
 
 ## Validation
 
-Validation commands and raw summaries are below. The tests ran on commit `be4f00ed78bade76295f5c7bee455db5e2e04977`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `bc89323b03b39a46f2c270bde3a5d7883873eb5e`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus commit `be4f00ed78bade76295f5c7bee455db5e2e04977`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `bc89323b03b39a46f2c270bde3a5d7883873eb5e`. On this branch:
 
 - Ruff 0.17.2 check and format pass for all 20 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
 - `CUDA_VISIBLE_DEVICES="" /root/qwen35-9b-deploy/.venv/bin/python -m pytest tests/test_config.py -q -k suffix`:
 
   ```text
-  28 passed, 785 deselected, 17 warnings in 44.05s
+  29 passed, 785 deselected, 17 warnings in 12.26s
   ```
 
 - `/root/qwen35-9b-deploy/.venv/bin/python -m pytest tests/v1/spec_decode/test_hybrid_speculator.py tests/v1/spec_decode/test_suffix_speculator.py -q`:
 
   ```text
-  46 passed in 12.63s
+  48 passed in 19.10s
   ```
 
 - Scheduler regression:
@@ -63,6 +63,8 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   1 passed in 210.19s
   ```
 
+- Review follow-up validation: default CUDA and batch-invariant real-switch sampling in sync/async modes (`1 passed in 228.45s` for default-sync and `3 passed in 753.19s` for the remaining modes), six synthetic affected-position/coverage checks, shutdown weak-reference release (`1 passed in 49.06s`), and a real feedback-trace smoke with code-SHA metadata. Applicable pre-commit hooks pass; shellcheck does not match any changed file and its external download was unavailable.
+
 - MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion:
 
   ```bash
@@ -76,11 +78,11 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
 
 - Latest-main cold-cache real-model smoke with `TRITON_CACHE_DIR=/root/.cache/triton-fcdb-revert-cold`: `HYBRID_SMOKE_OK`; no first-request `_suffix_finalize_kernel` or `_hybrid_route_publish_kernel` JIT. Raw log: `/root/qwen35-9b-deploy/pr-work/hybrid-smoke-revert.log`.
 
-The PP/DCP regression cases failed with `DID NOT RAISE ValueError` before the configuration guard and passed after it (`2 passed, 16 warnings in 2.22s`).
+The PP/DCP/PCP regression cases failed with `DID NOT RAISE ValueError` before the configuration guard and passed after it (`3 passed, 17 warnings in 3.93s`).
 
 ### Performance
 
-Command: `bash /root/qwen35-9b-deploy/run_pr_perf_matrix.sh`. The script alternates pure/splice execution, uses two hot waves after warmup, and runs B4 with seeds 91000/191000/291000/391000 and B8/B16 with seeds 91000/291000. Configuration: Qwen3-4B-FP8 + Qwen3-4B-DFlash-b16, 15 speculative tokens, prefix 1, 64K corpus, 16 prompts per dataset, 384 max tokens, temperature 0.8. All 16 runs completed; request IDs and prompt token counts match within each pair, and every splice result has suffix observations.
+Command: `bash /root/qwen35-9b-deploy/run_pr_perf_matrix.sh`. The script alternates pure/splice execution, uses two hot waves after warmup, and runs B4 with seeds 91000/191000/291000/391000 and B8/B16 with seeds 91000/291000. Configuration: Qwen3-4B-FP8 + Qwen3-4B-DFlash-b16, block16 / K=15, prefix 1, 64K corpus, 16 prompts per dataset, 384 max tokens, temperature 0.8. All 16 runs completed; request IDs and prompt token counts match within each pair, and every splice result has suffix observations. The same prompts are repeated in both hot waves, so the table does not measure independent-prompt generalization.
 
 | Batch | Dataset | Seeds | Pure tok/s | Splice tok/s | Mean delta | Delta range |
 |---:|---|---:|---:|---:|---:|---:|
@@ -126,11 +128,39 @@ Command: `bash /root/qwen35-9b-deploy/run_pr_perf_matrix.sh`. The script alterna
 
 </details>
 
+### Expanded H20 seed coverage
+
+The matrix was expanded with six additional independent seed bases. Including
+the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The
+original seed bases are 91000/191000/291000/391000; the added bases are
+491000/591000/691000/791000/891000/991000. B8/B16 use 91000/291000 plus the six
+added bases. Paired deltas are summarized below; repeated runs of the same seed
+are not counted as independent samples. Every measurement repeats the same 16
+prompts and combines two hot waves, so these results measure repeated-request
+performance rather than independent-prompt generalization.
+
+| Batch | Dataset | Seeds | Mean delta | Median delta | Delta range | Negative seeds |
+|---|---|---:|---:|---:|---:|---:|
+| B4 | Blazedit | 10 | +12.92% | +12.79% | +7.20% .. +20.00% | 0/10 |
+| B4 | Coding | 10 | +2.48% | +4.19% | -4.73% .. +7.94% | 3/10 |
+| B4 | RAG | 10 | +12.34% | +12.28% | +6.37% .. +19.09% | 0/10 |
+| B8 | Blazedit | 8 | +18.14% | +18.70% | +6.68% .. +29.41% | 0/8 |
+| B8 | Coding | 8 | +0.16% | -0.48% | -6.66% .. +9.19% | 5/8 |
+| B8 | RAG | 8 | +12.28% | +13.32% | +7.70% .. +16.67% | 0/8 |
+| B16 | Blazedit | 8 | +14.61% | +12.09% | +4.97% .. +29.93% | 0/8 |
+| B16 | Coding | 8 | +4.17% | +4.80% | -9.08% .. +18.23% | 3/8 |
+| B16 | RAG | 8 | +10.69% | +9.32% | +3.95% .. +24.55% | 0/8 |
+
+All 26 Blazedit and all 26 RAG pairs are positive. Coding is not consistently
+beneficial: 11/26 pairs are negative, and B8 has a +0.16% mean and -0.48%
+median. These expanded results reinforce the workload-dependent claim rather
+than supporting universal improvement.
+
 ### H20
 
 The same 16-run matrix also completed on an NVIDIA H20 (96 GB, driver
-580.126.09), using the same models, seeds, request ordering, and K=16 DFlash
-configuration. Request IDs and prompt token counts match within every pair, and
+580.126.09), using the same models, seeds, request ordering, and block16 / K=15
+DFlash configuration. Request IDs and prompt token counts match within every pair, and
 all splice results have suffix observations.
 
 | Batch | Dataset | Seeds | Pure tok/s | Splice tok/s | Mean delta | Delta range |
@@ -197,39 +227,14 @@ mechanism; their profiled throughput deltas are not used for the headline tables
 
 </details>
 
-### Expanded H20 seed coverage
-
-The matrix was expanded with six additional independent seed bases. Including
-the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The
-original seed bases are 91000/191000/291000/391000; the added bases are
-491000/591000/691000/791000/891000/991000. B8/B16 use 91000/291000 plus the six
-added bases. Paired deltas are summarized below; repeated runs of the same seed
-are not counted as independent samples.
-
-| Batch | Dataset | Seeds | Mean delta | Median delta | Delta range | Negative seeds |
-|---|---|---:|---:|---:|---:|---:|
-| B4 | Blazedit | 10 | +12.92% | +12.79% | +7.20% .. +20.00% | 0/10 |
-| B4 | Coding | 10 | +2.48% | +4.19% | -4.73% .. +7.94% | 3/10 |
-| B4 | RAG | 10 | +12.34% | +12.28% | +6.37% .. +19.09% | 0/10 |
-| B8 | Blazedit | 8 | +18.14% | +18.70% | +6.68% .. +29.41% | 0/8 |
-| B8 | Coding | 8 | +0.16% | -0.48% | -6.66% .. +9.19% | 5/8 |
-| B8 | RAG | 8 | +12.28% | +13.32% | +7.70% .. +16.67% | 0/8 |
-| B16 | Blazedit | 8 | +14.61% | +12.09% | +4.97% .. +29.93% | 0/8 |
-| B16 | Coding | 8 | +4.17% | +4.80% | -9.08% .. +18.23% | 3/8 |
-| B16 | RAG | 8 | +10.69% | +9.32% | +3.95% .. +24.55% | 0/8 |
-
-All 26 Blazedit and all 26 RAG pairs are positive. Coding is not consistently
-beneficial: 11/26 pairs are negative, and B8 has a +0.16% mean and -0.48%
-median. These expanded results reinforce the workload-dependent claim rather
-than supporting universal improvement.
-
 H20 GPU-kernel validation also passed: `46 passed in 26.13s`. A cold-cache
-real-model smoke completed with K=16 and 342 accepted suffix proposals out of
-347 observations.
+real-model smoke completed with block16 / K=15 and 342 accepted positions and
+347 observed positions in the suffix feedback counters. These counters can decay
+and are not independent splice events.
 
 ## Details
 
-The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton.
+The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton. Identical-tail candidates are excluded from routing comparison feedback, PCP is rejected explicitly, and runner shutdown releases the splice reference. The sampling probe checks the first genuinely different draft position and its actual verification coverage.
 
 Shared-corpus routing statistics can affect performance across otherwise unrelated traffic. Dense history additionally requires `max_num_seqs * max_model_len * 4` bytes plus corpus and lookup scratch memory. Throughput gains remain workload-dependent, so the feature stays opt-in rather than changing default speculation behavior. These limitations and all unsupported configurations are documented in the rendered speculative-decoding guide.
 
