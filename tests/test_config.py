@@ -1563,6 +1563,7 @@ def test_suffix_splice_rejects_dbo(tmp_path):
     [
         ("pipeline_parallel_size", "pipeline parallelism"),
         ("decode_context_parallel_size", "decode context parallelism"),
+        ("prefill_context_parallel_size", "prefill context parallelism"),
     ],
 )
 def test_suffix_splice_rejects_unvalidated_parallelism(tmp_path, field, match):

@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 
+import gc
 import json
 import math
+import weakref
 from collections import Counter, defaultdict
 from statistics import median
 from typing import TYPE_CHECKING, Any
@@ -164,13 +166,29 @@ class SpliceSamplingProbe:
                 ):
                     if req_index < 0 or not splice.last_use_suffix[req_index].item():
                         continue
+                    native_draft = model_drafts[batch_index, :k].cpu().tolist()
+                    final_draft = drafts[batch_index, :k].cpu().tolist()
+                    first_difference = next(
+                        (
+                            index
+                            for index, (native, final) in enumerate(
+                                zip(native_draft, final_draft, strict=True)
+                            )
+                            if native != final
+                        ),
+                        k,
+                    )
+                    if first_difference == k:
+                        continue
                     self.splice_pending[req_index] = {
                         "request_id": req_states.index_to_req_id[req_index].split(
                             "-", 1
                         )[0],
                         "start": int(req_states.total_len.gpu[req_index].item())
                         - int(req_states.prompt_len.np[req_index]),
-                        "draft": drafts[batch_index, :k].cpu().tolist(),
+                        "native_draft": native_draft,
+                        "draft": final_draft,
+                        "first_difference": first_difference,
                         "prefix_len": splice.prefix_len,
                     }
             return drafts
@@ -180,7 +198,9 @@ class SpliceSamplingProbe:
                 event = self.splice_pending.pop(req_index, None)
                 if event is None:
                     continue
-                event["accepted"] = int(num_sampled[batch_index].item()) - 1
+                accepted = int(num_sampled[batch_index].item()) - 1
+                event["accepted"] = accepted
+                event["verified"] = accepted + int(num_rejected[batch_index].item())
                 event["rejected"] = bool(num_rejected[batch_index].item())
                 self.splice_events.append(event)
             return original_prepare(input_batch, num_sampled, num_rejected)
@@ -226,20 +246,40 @@ def check_splice_affected_positions(outputs_by_mode, events):
         "rejected": set(),
     }
     event_logprobs = []
+    reached_events = 0
+    missing_outputs = 0
     for event in events:
+        for field in (
+            "native_draft",
+            "draft",
+            "first_difference",
+            "accepted",
+            "verified",
+            "rejected",
+        ):
+            assert field in event, f"Missing probe field: {field}"
+        draft_offset = event["first_difference"]
+        accepted = event["accepted"]
+        verified = event["verified"]
+        assert 0 <= draft_offset < len(event["draft"])
+        assert event["native_draft"][:draft_offset] == event["draft"][:draft_offset]
+        assert event["native_draft"][draft_offset] != event["draft"][draft_offset]
+        if verified <= draft_offset or accepted < draft_offset:
+            continue
+        positions = []
+        if accepted > draft_offset:
+            positions.append(("accepted", draft_offset))
+        if event["rejected"] and accepted == draft_offset:
+            positions.append(("rejected", draft_offset))
+        if not positions:
+            continue
+        reached_events += 1
         output = splice_outputs[event["request_id"]]
         token_ids = output.outputs[0].token_ids
-        positions = [
-            ("accepted", position)
-            for position in range(event["prefix_len"], event["accepted"])
-        ]
-        if event["rejected"] and event["prefix_len"] <= event["accepted"] < len(
-            event["draft"]
-        ):
-            positions.append(("rejected", event["accepted"]))
         for kind, draft_offset in positions:
             position = event["start"] + draft_offset
             if position >= len(token_ids):
+                missing_outputs += 1
                 continue
             if kind == "accepted":
                 assert token_ids[position] == event["draft"][draft_offset], (
@@ -267,6 +307,10 @@ def check_splice_affected_positions(outputs_by_mode, events):
             assert_grammar_distribution_unchanged(
                 Counter(samples["native"]), Counter(samples["splice"])
             )
+            if "native_repeat" in samples:
+                assert_grammar_distribution_unchanged(
+                    Counter(samples["native"]), Counter(samples["native_repeat"])
+                )
             compared[kind] += 1
             distribution_groups.append(
                 {
@@ -300,14 +344,18 @@ def check_splice_affected_positions(outputs_by_mode, events):
     assert all(matched.values()), f"Insufficient affected logprob checks: {matched}"
     logprob_report = {}
     for (kind, mode), errors in logprob_errors.items():
-        drift = median(errors)
+        drift = max(errors)
         assert drift <= 0.1, f"{kind} logprob drift at {mode}: {drift}; errors={errors}"
         logprob_report[f"{kind}:{mode}"] = {
             "matches": matched[kind, mode],
-            "median_absolute_error": drift,
+            "median_absolute_error": median(errors),
+            "p95_absolute_error": sorted(errors)[int(0.95 * (len(errors) - 1))],
+            "max_absolute_error": drift,
         }
     return {
         "events": len(events),
+        "reached_events": reached_events,
+        "missing_outputs": missing_outputs,
         "distribution_groups": distribution_groups,
         "logprobs": logprob_report,
     }
@@ -330,17 +378,47 @@ def _splice_sequence_output(request_id, tokens, logprobs):
 
 def _splice_test_output(request_id, second_logprob):
     return _splice_sequence_output(
-        request_id, [10, 20, 30], [-0.1, -0.15, second_logprob]
+        request_id, [10, 20, 31], [-0.1, -0.15, second_logprob]
     )
 
 
+def _splice_probe_events(start):
+    common = {
+        "start": start,
+        "native_draft": [10, 20, 30],
+        "draft": [10, 20, 31],
+        "first_difference": 2,
+        "prefix_len": 1,
+    }
+    return [
+        {
+            **common,
+            "request_id": f"req-{index}",
+            "accepted": 3,
+            "verified": 3,
+            "rejected": False,
+        }
+        for index in range(10)
+    ] + [
+        {
+            **common,
+            "request_id": f"req-{index}",
+            "accepted": 2,
+            "verified": 3,
+            "rejected": True,
+        }
+        for index in range(10)
+    ]
+
+
 def _splice_nonzero_start_case(logprob_position=None, accepted_token_mutation=False):
-    base_tokens = [1, 2, 3, 10, 20, 30]
+    base_tokens = [1, 2, 3, 10, 20, 31]
     base_logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2]
     splice_tokens = list(base_tokens)
+    splice_tokens[-1] = 31
     splice_logprobs = list(base_logprobs)
     if accepted_token_mutation:
-        splice_tokens[4] = 99
+        splice_tokens[5] = 99
     if logprob_position is not None:
         splice_logprobs[logprob_position] = -10.0
     outputs_by_mode = {
@@ -357,18 +435,7 @@ def _splice_nonzero_start_case(logprob_position=None, accepted_token_mutation=Fa
             for index in range(10)
         ],
     }
-    events = [
-        {
-            "request_id": f"req-{index}",
-            "start": 3,
-            "draft": [10, 20, 31],
-            "accepted": 2,
-            "rejected": True,
-            "prefix_len": 1,
-        }
-        for index in range(10)
-    ]
-    return outputs_by_mode, events
+    return outputs_by_mode, _splice_probe_events(start=3)
 
 
 def test_splice_affected_logprobs_rejects_mutation():
@@ -377,25 +444,11 @@ def test_splice_affected_logprobs_rejects_mutation():
         "native": [_splice_test_output(f"req-{index}", -0.2) for index in range(10)],
         "splice": [_splice_test_output(f"req-{index}", -0.5) for index in range(10)],
     }
-    events = [
-        {
-            "request_id": f"req-{index}",
-            "start": 0,
-            "draft": [10, 20, 31],
-            "accepted": 2,
-            "rejected": True,
-            "prefix_len": 1,
-        }
-        for index in range(10)
-    ]
-    with pytest.raises(AssertionError, match="rejected logprob drift"):
-        check_splice_affected_positions(outputs_by_mode, events)
+    with pytest.raises(AssertionError, match="logprob drift"):
+        check_splice_affected_positions(outputs_by_mode, _splice_probe_events(start=0))
 
 
-@pytest.mark.parametrize(
-    ("position", "message"),
-    [(4, "accepted logprob drift"), (5, "rejected logprob drift")],
-)
+@pytest.mark.parametrize(("position", "message"), [(5, "accepted logprob drift")])
 def test_splice_affected_rejects_nonzero_start_mutation(position, message):
     outputs_by_mode, events = _splice_nonzero_start_case(position)
     with pytest.raises(AssertionError, match=message):
@@ -405,23 +458,52 @@ def test_splice_affected_rejects_nonzero_start_mutation(position, message):
 def test_splice_affected_ignores_pre_start_mutation():
     outputs_by_mode, events = _splice_nonzero_start_case(logprob_position=2)
     report = check_splice_affected_positions(outputs_by_mode, events)
-    assert report["events"] == 10
-    assert {group["position"] for group in report["distribution_groups"]} == {4, 5}
+    assert report["events"] == 20
+    assert {group["position"] for group in report["distribution_groups"]} == {5}
     assert report["logprobs"]["accepted:target"]["matches"] == 10
 
 
 def test_splice_affected_checks_accepted_draft_token():
     outputs_by_mode, events = _splice_nonzero_start_case(accepted_token_mutation=True)
-    with pytest.raises(AssertionError, match="Accepted draft mismatch at 4"):
+    with pytest.raises(AssertionError, match="Accepted draft mismatch at 5"):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_rejects_single_logprob_outlier():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    outputs_by_mode["splice"][0].outputs[0].logprobs[5][31] = Logprob(-10.0)
+    with pytest.raises(AssertionError, match="logprob drift"):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_rejects_common_prefix_only_coverage():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    for event in events:
+        event["accepted"] = 1
+        event["verified"] = 2
+        event["rejected"] = True
+    with pytest.raises(AssertionError, match="Insufficient affected distribution"):
         check_splice_affected_positions(outputs_by_mode, events)
 
 
 @pytest.mark.parametrize("async_scheduling", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "batch_invariant",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(
+                not current_platform.is_cuda(), reason="requires CUDA"
+            ),
+        ),
+    ],
+    ids=["default", "invariant"],
+)
 @single_gpu_only
 def test_splice_real_switch_preserves_sampling_distribution(
-    async_scheduling, vllm_runner, monkeypatch: pytest.MonkeyPatch
+    async_scheduling, batch_invariant, vllm_runner, monkeypatch: pytest.MonkeyPatch
 ):
-    batch_invariant = current_platform.is_cuda()
     monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
     monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
     splice_config = {
@@ -446,6 +528,7 @@ def test_splice_real_switch_preserves_sampling_distribution(
     for mode, config in (
         ("target", None),
         ("native", native_config),
+        ("native_repeat", native_config),
         ("splice", splice_config),
     ):
         runner_kwargs = {}
@@ -493,6 +576,37 @@ def test_splice_real_switch_preserves_sampling_distribution(
     report = check_splice_affected_positions(outputs_by_mode, splice_events)
     report["batch_invariant"] = envs.VLLM_BATCH_INVARIANT
     print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
+
+
+class SpliceShutdownProbe:
+    def check_splice_shutdown(self):
+        runner = self.model_runner
+        splice_ref = weakref.ref(runner.splice)
+        runner.shutdown()
+        gc.collect()
+        return runner.splice is None and splice_ref() is None
+
+
+@single_gpu_only
+def test_splice_shutdown_releases_runner_reference(vllm_runner):
+    with vllm_runner(
+        "Qwen/Qwen3-4B-FP8",
+        speculative_config={
+            "method": "dflash",
+            "model": "z-lab/Qwen3-4B-DFlash-b16",
+            "num_speculative_tokens": 3,
+            "draft_sample_method": "greedy",
+            "rejection_sample_method": "standard",
+            "suffix_hybrid_mode": "splice",
+            "suffix_decoding_corpus_tokens": 65536,
+        },
+        worker_extension_cls=f"{__name__}.SpliceShutdownProbe",
+        enforce_eager=True,
+        enable_prefix_caching=False,
+        gpu_memory_utilization=0.8,
+        max_model_len=256,
+    ) as runner:
+        assert all(runner.llm.collective_rpc("check_splice_shutdown"))
 
 
 def assert_grammar_distribution_unchanged(counts1: Counter[str], counts2: Counter[str]):

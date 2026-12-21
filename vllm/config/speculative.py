@@ -1712,6 +1712,11 @@ class SpeculativeConfig:
                     "Suffix splice decoding does not support decode context "
                     "parallelism."
                 )
+            if parallel is not None and parallel.prefill_context_parallel_size > 1:
+                raise ValueError(
+                    "Suffix splice decoding does not support prefill context "
+                    "parallelism."
+                )
             if parallel is not None and parallel.use_ubatching:
                 raise ValueError(
                     "Suffix splice decoding does not support DBO or microbatching."

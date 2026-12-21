@@ -154,7 +154,8 @@ full-length candidate and can override the expected-acceptance threshold.
 
 Splice requires greedy drafting and standard verification. It does not support
 adaptive verification, `prefill_context_kv_only`, watermarking, DBO,
-microbatching, pipeline parallelism, or decode context parallelism. The prefix
+microbatching, pipeline parallelism, prefill context parallelism, or decode
+context parallelism. The prefix
 must be positive and smaller than
 `num_speculative_tokens`. The minimum match length must be positive and no
 greater than `suffix_decoding_max_tree_depth`. The expected acceptance threshold

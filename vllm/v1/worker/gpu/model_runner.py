@@ -2651,6 +2651,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
         if speculator is not None:
             speculator.shutdown()
             self.speculator = None
+        self.splice = None
         if hasattr(self, "model"):
             clear_layer_kv_caches(self.model.modules())
             remove_bytecode_hooks(self.model)

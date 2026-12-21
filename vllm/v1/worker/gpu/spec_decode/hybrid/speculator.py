@@ -145,7 +145,7 @@ def _hybrid_route_publish_kernel(
     out = tl.where(take_suffix, suffix, model)
     tl.store(output_ptr + b * output_stride + k, out, mask=mask)
     tl.store(last_use_suffix_ptr + req, use_suffix)
-    tl.store(last_buckets_ptr + req, tl.where(valid, bucket, -1))
+    tl.store(last_buckets_ptr + req, tl.where(valid & different_tail, bucket, -1))
     tl.store(last_valid_ptr + req, tl.where(tl.load(num_sampled_ptr + b) > 0, K, 0))
 
 

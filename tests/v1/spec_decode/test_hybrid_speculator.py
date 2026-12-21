@@ -113,6 +113,77 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
     assert last_valid[2].item() == 0
 
 
+@pytest.mark.parametrize(
+    ("num_sampled", "num_rejected"), [(3, 0), (1, 1)], ids=["accept", "reject"]
+)
+def test_splice_identical_tail_does_not_update_comparison_stats(
+    num_sampled, num_rejected
+):
+    k = 3
+    model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
+    suffix = model[:, 1:].clone()
+    model_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
+    suffix_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
+    model_stats[3, :, 0] = 1
+    model_stats[3, :, 1] = 10
+    suffix_stats[3, :, 0] = 4
+    suffix_stats[3, :, 1] = 10
+    model_before = model_stats.clone()
+    suffix_before = suffix_stats.clone()
+    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
+    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
+    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
+    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
+    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
+    _hybrid_route_publish_kernel[(1,)](
+        torch.full((1,), k - 1, dtype=torch.int32, device=DEVICE),
+        torch.tensor([4], dtype=torch.int32, device=DEVICE),
+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
+        model,
+        model.stride(0),
+        suffix,
+        suffix.stride(0),
+        model_stats,
+        suffix_stats,
+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
+        idx_mapping,
+        torch.ones(1, dtype=torch.int32, device=DEVICE),
+        0,
+        output,
+        output.stride(0),
+        last_use_suffix,
+        last_buckets,
+        last_valid,
+        MIN_MATCH=4,
+        K=k,
+        STATS_K=k,
+        K_PO2=4,
+        PREFIX=1,
+        QUALITY_GATE=False,
+        MIN_EXPECTED=0.0,
+        EXPLORATION_INTERVAL=0,
+    )
+    assert not last_use_suffix[2].item()
+    assert last_buckets[2].item() == -1
+
+    _hybrid_observe_kernel[(1,)](
+        idx_mapping,
+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
+        torch.tensor([num_sampled], dtype=torch.int32, device=DEVICE),
+        torch.tensor([num_rejected], dtype=torch.int32, device=DEVICE),
+        model_stats,
+        suffix_stats,
+        last_use_suffix,
+        last_buckets,
+        last_valid,
+        K=k,
+        K_PO2=4,
+        PREFIX=1,
+    )
+    assert torch.equal(model_stats, model_before)
+    assert torch.equal(suffix_stats, suffix_before)
+
+
 def _route_single(
     model_stats,
     suffix_stats,
