@@ -288,12 +288,21 @@ def check_splice_affected_positions(outputs_by_mode, events):
         for kind, draft_offset in positions:
             position = event["start"] + draft_offset
             if position >= len(token_ids):
+                reason = (
+                    "length_limit"
+                    if output.outputs[0].finish_reason == "length"
+                    else "unexpected_missing"
+                )
                 missing_outputs.append(
                     {
                         "request_id": event["request_id"],
                         "position": position,
-                        "reason": "output_ended_before_position",
+                        "reason": reason,
                     }
+                )
+                assert reason == "length_limit", (
+                    f"Missing output at {position} for {event['request_id']}: "
+                    f"finish_reason={output.outputs[0].finish_reason}"
                 )
                 continue
             if kind in ("accepted", "accepted_after"):
@@ -374,7 +383,7 @@ def check_splice_affected_positions(outputs_by_mode, events):
         )
     unvalidated = set()
     for kind in affected:
-        if not compared[kind]:
+        if expected[kind] and not compared[kind]:
             unvalidated.add(kind)
         for mode in other_outputs:
             matches = matched_by_kind[kind][mode]
@@ -412,7 +421,7 @@ def check_splice_affected_positions(outputs_by_mode, events):
                     "not_applicable"
                     if not expected_count
                     else "insufficient_coverage"
-                    if kind in unvalidated
+                    if matches == 0 or matches < 10 or coverage < 0.1
                     else "checked"
                 ),
                 "median_absolute_error": median(errors) if errors else None,
@@ -531,6 +540,28 @@ def test_splice_affected_ignores_pre_start_mutation():
     assert report["events"] == 20
     assert {group["position"] for group in report["distribution_groups"]} == {5}
     assert report["logprobs"]["accepted:target"]["matches"] == 10
+    assert report["unvalidated_categories"] == []
+    assert report["logprobs"]["accepted_after:target"]["status"] == "not_applicable"
+
+
+def test_splice_affected_distinguishes_length_limit_from_missing_output():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    outputs_by_mode["splice"].append(
+        _splice_sequence_output(
+            "req-extra",
+            [1, 2, 3, 10, 21, 31, 40],
+            [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25],
+        )
+    )
+    events.append({**events[0], "request_id": "req-extra", "start": 8})
+    with pytest.raises(AssertionError, match="Missing output at 10"):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+    outputs_by_mode["splice"][-1].outputs[0].finish_reason = "length"
+    report = check_splice_affected_positions(outputs_by_mode, events)
+    assert report["missing_outputs"] == [
+        {"request_id": "req-extra", "position": 10, "reason": "length_limit"}
+    ]
 
 
 def test_splice_affected_checks_accepted_draft_token():
