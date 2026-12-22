@@ -738,35 +738,32 @@ def test_splice_affected_rejects_conflicting_event():
         check_splice_affected_positions(outputs_by_mode, events)
 
 
-@pytest.mark.parametrize("async_scheduling", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize(
-    "batch_invariant",
-    [
-        False,
-        pytest.param(
-            True,
-            marks=pytest.mark.skipif(
-                not current_platform.is_cuda(), reason="requires CUDA"
-            ),
-        ),
-    ],
-    ids=["default", "invariant"],
-)
-@single_gpu_only
-def test_splice_real_switch_preserves_sampling_distribution(
-    async_scheduling, batch_invariant, vllm_runner, monkeypatch: pytest.MonkeyPatch
+def check_splice_real_switch_sampling(
+    async_scheduling,
+    batch_invariant,
+    vllm_runner,
+    monkeypatch,
+    *,
+    num_speculative_tokens,
+    min_match_length,
+    max_tree_depth,
+    num_samples,
+    max_tokens,
+    temperature,
+    top_k,
+    enforce_eager,
 ):
     monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
     monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
     splice_config = {
         "method": "dflash",
         "model": "z-lab/Qwen3-4B-DFlash-b16",
-        "num_speculative_tokens": 3,
+        "num_speculative_tokens": num_speculative_tokens,
         "draft_sample_method": "greedy",
         "rejection_sample_method": "standard",
         "suffix_hybrid_mode": "splice",
-        "suffix_hybrid_min_match_length": 2,
-        "suffix_decoding_max_tree_depth": 8,
+        "suffix_hybrid_min_match_length": min_match_length,
+        "suffix_decoding_max_tree_depth": max_tree_depth,
         "suffix_decoding_corpus_tokens": 65536,
     }
     native_config = {
@@ -790,7 +787,7 @@ def test_splice_real_switch_preserves_sampling_distribution(
             model,
             speculative_config=config,
             async_scheduling=async_scheduling,
-            enforce_eager=True,
+            enforce_eager=enforce_eager,
             enable_prefix_caching=False,
             gpu_memory_utilization=0.8,
             disable_log_stats=False,
@@ -799,12 +796,11 @@ def test_splice_real_switch_preserves_sampling_distribution(
             max_logprobs=20,
             **runner_kwargs,
         ) as runner:
-            num_samples = 1000
             params = [
                 SamplingParams(
-                    temperature=1.0,
-                    top_k=3,
-                    max_tokens=8,
+                    temperature=temperature,
+                    top_k=top_k,
+                    max_tokens=max_tokens,
                     seed=i,
                     logprobs=3,
                 )
@@ -827,10 +823,80 @@ def test_splice_real_switch_preserves_sampling_distribution(
                 splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
             outputs_by_mode[mode] = outputs
     report = check_splice_affected_positions(
-        outputs_by_mode, splice_events, max_output_tokens=8
+        outputs_by_mode, splice_events, max_output_tokens=max_tokens
     )
-    report["batch_invariant"] = envs.VLLM_BATCH_INVARIANT
+    report.update(
+        batch_invariant=envs.VLLM_BATCH_INVARIANT,
+        num_speculative_tokens=num_speculative_tokens,
+        min_match_length=min_match_length,
+        max_tree_depth=max_tree_depth,
+        num_samples=num_samples,
+        max_output_tokens=max_tokens,
+        temperature=temperature,
+        top_k=top_k,
+        enforce_eager=enforce_eager,
+    )
     print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
+
+
+def _splice_real_switch_params(func):
+    return pytest.mark.parametrize(
+        "async_scheduling", [False, True], ids=["sync", "async"]
+    )(
+        pytest.mark.parametrize(
+            "batch_invariant",
+            [
+                False,
+                pytest.param(
+                    True,
+                    marks=pytest.mark.skipif(
+                        not current_platform.is_cuda(), reason="requires CUDA"
+                    ),
+                ),
+            ],
+            ids=["default", "invariant"],
+        )(single_gpu_only(func))
+    )
+
+
+@_splice_real_switch_params
+def test_splice_real_switch_preserves_sampling_distribution(
+    async_scheduling, batch_invariant, vllm_runner, monkeypatch: pytest.MonkeyPatch
+):
+    check_splice_real_switch_sampling(
+        async_scheduling,
+        batch_invariant,
+        vllm_runner,
+        monkeypatch,
+        num_speculative_tokens=3,
+        min_match_length=2,
+        max_tree_depth=8,
+        num_samples=1000,
+        max_tokens=8,
+        temperature=1.0,
+        top_k=3,
+        enforce_eager=True,
+    )
+
+
+@_splice_real_switch_params
+def test_splice_k15_real_switch_preserves_sampling_distribution(
+    async_scheduling, batch_invariant, vllm_runner, monkeypatch: pytest.MonkeyPatch
+):
+    check_splice_real_switch_sampling(
+        async_scheduling,
+        batch_invariant,
+        vllm_runner,
+        monkeypatch,
+        num_speculative_tokens=15,
+        min_match_length=4,
+        max_tree_depth=24,
+        num_samples=500,
+        max_tokens=32,
+        temperature=0.8,
+        top_k=-1,
+        enforce_eager=False,
+    )
 
 
 class SpliceShutdownProbe:
