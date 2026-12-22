@@ -249,7 +249,7 @@ def check_splice_affected_positions(outputs_by_mode, events):
     }
     event_logprobs = []
     reached_events = 0
-    missing_outputs = 0
+    missing_outputs = []
     for event in events:
         for field in (
             "native_draft",
@@ -264,6 +264,8 @@ def check_splice_affected_positions(outputs_by_mode, events):
         accepted = event["accepted"]
         verified = event["verified"]
         assert 0 <= draft_offset < len(event["draft"])
+        assert 0 <= accepted <= verified <= len(event["draft"])
+        assert event["rejected"] == (accepted < verified)
         assert event["native_draft"][:draft_offset] == event["draft"][:draft_offset]
         assert event["native_draft"][draft_offset] != event["draft"][draft_offset]
         if verified <= draft_offset or accepted < draft_offset:
@@ -286,9 +288,15 @@ def check_splice_affected_positions(outputs_by_mode, events):
         for kind, draft_offset in positions:
             position = event["start"] + draft_offset
             if position >= len(token_ids):
-                missing_outputs += 1
+                missing_outputs.append(
+                    {
+                        "request_id": event["request_id"],
+                        "position": position,
+                        "reason": "output_ended_before_position",
+                    }
+                )
                 continue
-            if kind == "accepted":
+            if kind in ("accepted", "accepted_after"):
                 assert token_ids[position] == event["draft"][draft_offset], (
                     f"Accepted draft mismatch at {position}: "
                     f"{token_ids[position]} != {event['draft'][draft_offset]}"
@@ -364,35 +372,60 @@ def check_splice_affected_positions(outputs_by_mode, events):
         assert all(matched_by_kind[kind].values()), (
             f"Insufficient {kind} logprob checks: {matched_by_kind[kind]}"
         )
-    logprob_report = {}
-    for (kind, mode), errors in logprob_errors.items():
-        expected_count = expected[kind]
-        matches = matched[kind, mode]
-        coverage = matches / expected_count
-        if kind in ("accepted", "rejected"):
-            assert matches >= 10, (
+    unvalidated = set()
+    for kind in affected:
+        if not compared[kind]:
+            unvalidated.add(kind)
+        for mode in other_outputs:
+            matches = matched_by_kind[kind][mode]
+            if expected[kind] > 0 and (
+                matches == 0 or matches < 10 or matches / expected[kind] < 0.1
+            ):
+                unvalidated.add(kind)
+    for kind in ("accepted", "rejected"):
+        for mode in other_outputs:
+            expected_count = expected[kind]
+            matches = matched_by_kind[kind][mode]
+            coverage = matches / expected_count
+            assert matches >= 10 and coverage >= 0.2, (
                 f"Insufficient {kind} logprob coverage at {mode}: "
                 f"{matches}/{expected_count} ({coverage:.1%})"
             )
-        drift = max(errors)
-        assert math.isfinite(drift)
-        assert drift <= 0.1, f"{kind} logprob drift at {mode}: {drift}; errors={errors}"
-        logprob_report[f"{kind}:{mode}"] = {
-            "matches": matches,
-            "expected": expected_count,
-            "missing": expected_count - matches,
-            "coverage": coverage,
-            "median_absolute_error": median(errors),
-            "p95_absolute_error": sorted(errors)[int(0.95 * (len(errors) - 1))],
-            "max_absolute_error": drift,
-        }
+    logprob_report = {}
+    for kind in affected:
+        for mode in other_outputs:
+            expected_count = expected[kind]
+            matches = matched_by_kind[kind][mode]
+            errors = logprob_errors.get((kind, mode), [])
+            coverage = matches / expected_count if expected_count else 0.0
+            drift = max(errors, default=0.0)
+            assert math.isfinite(drift)
+            assert drift <= 0.1, (
+                f"{kind} logprob drift at {mode}: {drift}; errors={errors}"
+            )
+            logprob_report[f"{kind}:{mode}"] = {
+                "matches": matches,
+                "expected": expected_count,
+                "missing": expected_count - matches,
+                "coverage": coverage,
+                "status": (
+                    "not_applicable"
+                    if not expected_count
+                    else "insufficient_coverage"
+                    if kind in unvalidated
+                    else "checked"
+                ),
+                "median_absolute_error": median(errors) if errors else None,
+                "p95_absolute_error": (
+                    sorted(errors)[int(0.95 * (len(errors) - 1))] if errors else None
+                ),
+                "max_absolute_error": drift if errors else None,
+            }
     return {
         "events": len(events),
         "reached_events": reached_events,
         "missing_outputs": missing_outputs,
-        "unvalidated_categories": [
-            kind for kind in ("accepted_after", "rejected_after") if affected[kind]
-        ],
+        "unvalidated_categories": sorted(unvalidated),
         "distribution_groups": distribution_groups,
         "logprobs": logprob_report,
     }
@@ -422,8 +455,8 @@ def _splice_test_output(request_id, second_logprob):
 def _splice_probe_events(start):
     common = {
         "start": start,
-        "native_draft": [10, 20, 30],
-        "draft": [10, 20, 31],
+        "native_draft": [10, 20, 30, 32],
+        "draft": [10, 20, 31, 33],
         "first_difference": 2,
         "prefix_len": 1,
     }
@@ -543,8 +576,8 @@ def test_splice_affected_covers_later_accept_and_reject():
     outputs_by_mode, events = _splice_nonzero_start_case()
     for event in events[:10]:
         event.update(
-            native_draft=[10, 20, 30],
-            draft=[10, 21, 31],
+            native_draft=[10, 20, 30, 32],
+            draft=[10, 21, 31, 33],
             first_difference=1,
             verified=4,
             rejected=True,
@@ -557,6 +590,41 @@ def test_splice_affected_covers_later_accept_and_reject():
     }
     assert report["logprobs"]["accepted_after:target"]["coverage"] == 1.0
     assert report["logprobs"]["rejected_after:target"]["coverage"] == 1.0
+    assert report["unvalidated_categories"] == []
+
+
+def test_splice_affected_rejects_later_accepted_token_mutation():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    for event in events[:10]:
+        event.update(
+            native_draft=[10, 20, 30, 32],
+            draft=[10, 21, 99, 33],
+            first_difference=1,
+            verified=3,
+            rejected=False,
+        )
+    with pytest.raises(AssertionError, match="Accepted draft mismatch at 5"):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_rejects_low_pair_ratio():
+    tokens = [1, 2, 3, 10, 21, 31, 40]
+    logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25]
+    outputs_by_mode = {}
+    for mode in ("target", "native", "splice"):
+        outputs = [
+            _splice_sequence_output(f"req-{index}", tokens, logprobs)
+            for index in range(1000)
+        ]
+        for output in outputs[10:]:
+            output.outputs[0].logprobs[5] = {}
+        outputs_by_mode[mode] = outputs
+    events = []
+    for index in range(1000):
+        for event in _splice_probe_events(start=3):
+            events.append({**event, "request_id": f"req-{index}"})
+    with pytest.raises(AssertionError, match="coverage"):
+        check_splice_affected_positions(outputs_by_mode, events)
 
 
 @pytest.mark.parametrize("async_scheduling", [False, True], ids=["sync", "async"])
@@ -653,6 +721,8 @@ def test_splice_real_switch_preserves_sampling_distribution(
 
 
 class SpliceShutdownProbe:
+    model_runner: "GPUModelRunner"
+
     def check_splice_shutdown(self):
         runner = self.model_runner
         splice_ref = weakref.ref(runner.splice)
