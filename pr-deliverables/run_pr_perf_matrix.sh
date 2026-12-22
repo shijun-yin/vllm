@@ -4,6 +4,7 @@ export VLLM_WSL2_ENABLE_PIN_MEMORY=1
 ROOT=/root/qwen35-9b-deploy
 PY=$ROOT/.venv/bin/python
 OUT=${OUT:-$ROOT/results/pr-performance}
+CORPUS_TOKENS=${CORPUS_TOKENS:-65536}
 mkdir -p "$OUT"
 
 run_case() {
@@ -24,7 +25,7 @@ run_case() {
             --warmup-wave \
             --num-speculative-tokens 15 \
             --prefix-len 1 \
-            --corpus-tokens 65536 \
+            --corpus-tokens "$CORPUS_TOKENS" \
             --temperature 0.8 \
             --top-p 1 \
             --top-k -1 \

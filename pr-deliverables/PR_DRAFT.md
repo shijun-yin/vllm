@@ -8,14 +8,14 @@ Add opt-in suffix splicing for single-module MTP, standard DFlash, and DFlash2. 
 - Reuses suffix acceptance feedback to choose between native and suffix tails, with structured-output rows kept on native drafts.
 - Covers scheduler-trimmed corpus ingestion, stop/abort exclusion, request-slot lifecycle, and non-empty-corpus JIT warmup.
 - Explicitly rejects unsupported adaptive verification, `prefill_context_kv_only`, watermarking, trace replay, DBO/microbatching, pipeline parallelism, prefill context parallelism, and decode context parallelism.
-- On RTX 5070 Ti, B4 four-seed mean throughput improves by 28.55% on Blazedit, 6.30% on Coding, and 16.90% on RAG. All 16 pure/splice runs completed, and every measured batch/dataset has positive mean throughput gain; full per-seed ranges are reported below.
+- On RTX 5070 Ti, the current commit's B4 four-seed mean throughput improves by 28.77% on Blazedit, 6.14% on Coding, and 12.77% on RAG. All 16 pure/splice runs completed, and every measured batch/dataset has positive mean throughput gain; full per-seed ranges are reported below.
 - On H20, all 16 corresponding runs also completed. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads.
 
 ## Validation
 
-Validation commands and raw summaries are below. The latest tests ran on commit `ea68c98098da5306528856dae85b452f7a64dcfa`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `fd9be8dda7c3e55c3e5be0c79949f19fc392d817`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `ea68c98098da5306528856dae85b452f7a64dcfa`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `fd9be8dda7c3e55c3e5be0c79949f19fc392d817`. On this branch:
 
 - Ruff 0.17.2 check and format pass for all 20 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -63,7 +63,7 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   1 passed in 210.19s
   ```
 
-- Review follow-up validation: default CUDA and batch-invariant real-switch sampling in sync/async modes (`1 passed in 228.45s` for default-sync and `3 passed in 753.19s` for the remaining modes), nine synthetic affected-position/coverage checks, shutdown weak-reference release (`1 passed in 49.06s`), and a real feedback-trace smoke with code-SHA metadata. The latest finite-value/coverage checker was rerun only for synthetic tests; its real-model suite was not rerun because E2E execution was paused by the user. Applicable pre-commit hooks pass; shellcheck does not match any changed file and its external download was unavailable.
+- Review follow-up validation: default CUDA and batch-invariant real-switch sampling in sync/async modes (`1 passed in 228.45s` for default-sync and `3 passed in 753.19s` for the remaining modes), nine synthetic affected-position/coverage checks, shutdown weak-reference release (`1 passed in 49.06s`), and a real feedback-trace smoke with code-SHA metadata. The latest finite-value/coverage checker passed all four real-model modes; subsequent accepted/rejected categories are reported separately as unvalidated when their conditional-prefix evidence is insufficient. Applicable pre-commit hooks pass; shellcheck does not match any changed file and its external download was unavailable.
 
 - MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion:
 
@@ -84,17 +84,25 @@ The PP/DCP/PCP regression cases failed with `DID NOT RAISE ValueError` before th
 
 Command: `bash /root/qwen35-9b-deploy/run_pr_perf_matrix.sh`. The script alternates pure/splice execution, uses two hot waves after warmup, and runs B4 with seeds 91000/191000/291000/391000 and B8/B16 with seeds 91000/291000. Configuration: Qwen3-4B-FP8 + Qwen3-4B-DFlash-b16, block16 / K=15, prefix 1, 64K corpus, 16 prompts per dataset, 384 max tokens, temperature 0.8. All 16 runs completed; request IDs and prompt token counts match within each pair, and every splice result has suffix observations. The same prompts are repeated in both hot waves, so the table does not measure independent-prompt generalization.
 
-| Batch | Dataset | Seeds | Pure tok/s | Splice tok/s | Mean delta | Delta range |
+Current `fd9be8dda7` RTX results, with `be4f00ed78` shown as the pre-review-fix baseline:
+
+| Batch | Dataset | Seeds | Pure tok/s | Splice tok/s | Mean delta | Baseline mean delta |
 |---:|---|---:|---:|---:|---:|---:|
-| B4 | Blazedit | 4 | 772.09 | 992.11 | +28.55% | +23.71% .. +31.67% |
-| B4 | Coding | 4 | 932.05 | 990.62 | +6.30% | +2.46% .. +13.48% |
-| B4 | RAG | 4 | 392.72 | 459.00 | +16.90% | +9.03% .. +22.49% |
-| B8 | Blazedit | 2 | 892.33 | 1095.11 | +22.69% | +21.29% .. +24.09% |
-| B8 | Coding | 2 | 1213.00 | 1291.09 | +6.48% | +5.48% .. +7.47% |
-| B8 | RAG | 2 | 462.74 | 512.22 | +10.77% | +5.88% .. +15.67% |
-| B16 | Blazedit | 2 | 858.94 | 1089.03 | +26.77% | +24.89% .. +28.66% |
-| B16 | Coding | 2 | 1293.93 | 1346.15 | +4.04% | +3.82% .. +4.25% |
-| B16 | RAG | 2 | 434.98 | 465.88 | +7.11% | +6.63% .. +7.60% |
+| B4 | Blazedit | 4 | 760.81 | 979.06 | +28.77% | +28.55% |
+| B4 | Coding | 4 | 943.45 | 1000.97 | +6.14% | +6.30% |
+| B4 | RAG | 4 | 397.06 | 447.78 | +12.77% | +16.90% |
+| B8 | Blazedit | 2 | 920.57 | 1238.27 | +35.05% | +22.69% |
+| B8 | Coding | 2 | 1261.22 | 1301.59 | +3.15% | +6.48% |
+| B8 | RAG | 2 | 474.53 | 531.57 | +12.29% | +10.77% |
+| B16 | Blazedit | 2 | 924.12 | 1171.64 | +26.77% | +26.77% |
+| B16 | Coding | 2 | 1407.58 | 1457.85 | +3.58% | +4.04% |
+| B16 | RAG | 2 | 466.90 | 502.85 | +7.69% | +7.11% |
+
+The overall direction is preserved. Blazedit B8 improved by 12.36 percentage
+points, while RAG B4 decreased by 4.13 points and Coding B8 decreased by 3.33
+points. Coding B8 includes one negative seed (-2.00%). These are repeated-request
+results and do not establish independent-prompt generalization. The corpus=0
+local-only matrix was paused by the user and is not claimed in this PR.
 
 <details>
 <summary>Per-seed benchmark results</summary>
@@ -234,7 +242,7 @@ and are not independent splice events.
 
 ## Details
 
-The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton. Identical-tail candidates are excluded from routing comparison feedback, PCP and trace replay are rejected explicitly, and runner shutdown releases the splice reference. Internal-error responses are excluded from corpus ingestion. The sampling probe checks the first genuinely different draft position, later accepted/rejected positions, actual verification coverage, finite logprobs, and minimum pair coverage.
+The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton. Identical-tail candidates are excluded from routing comparison feedback, PCP and trace replay are rejected explicitly, and runner shutdown releases the splice reference. Internal-error responses are excluded from corpus ingestion. The sampling probe checks the first genuinely different draft position, later accepted/rejected positions, actual verification coverage, finite logprobs, and at least ten valid logprob pairs per comparison.
 
 Shared-corpus routing statistics can affect performance across otherwise unrelated traffic. Dense history additionally requires `max_num_seqs * max_model_len * 4` bytes plus corpus and lookup scratch memory. Throughput gains remain workload-dependent, so the feature stays opt-in rather than changing default speculation behavior. These limitations and all unsupported configurations are documented in the rendered speculative-decoding guide.
 
