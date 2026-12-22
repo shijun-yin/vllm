@@ -13,6 +13,10 @@ run_case() {
     order="$3"
     for mode in $order; do
         tag="b${batch}_s${seed}_${mode}"
+        if [[ -f "$OUT/$tag.json" ]]; then
+            echo "BENCH_SKIP $tag"
+            continue
+        fi
         echo "BENCH_START $tag $(date -Is)"
         "$PY" "$ROOT/h20_validation/benchmark_splice.py" \
             --family dflash \

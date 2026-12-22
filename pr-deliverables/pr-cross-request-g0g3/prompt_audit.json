@@ -1,0 +1,38 @@
+{
+  "method": "5-word-shingle Jaccard similarity over rendered prompt text",
+  "measurement": {
+    "offset": 0,
+    "count": 8
+  },
+  "history": {
+    "offset": 8,
+    "count": 8
+  },
+  "id_overlap": false,
+  "datasets": {
+    "blazedit": {
+      "max_similarity": 0.045454545454545456,
+      "mean_similarity": 0.029998458826665776,
+      "max_pair": [
+        "blazedit-7",
+        "blazedit-36"
+      ]
+    },
+    "speed_coding": {
+      "max_similarity": 0.041666666666666664,
+      "mean_similarity": 0.0019522850391443616,
+      "max_pair": [
+        "6be05541db3a4c8f8e82169353ed6aa2",
+        "0daf539b787c4dccbb547330a8b4c3d7"
+      ]
+    },
+    "speed_rag": {
+      "max_similarity": 0.0010482180293501049,
+      "mean_similarity": 0.0000322574717492458,
+      "max_pair": [
+        "8e4d92f78d17492f8f86b2459cfb3c87",
+        "25d368ee28ee4eb8aa7b3879636043f2"
+      ]
+    }
+  }
+}

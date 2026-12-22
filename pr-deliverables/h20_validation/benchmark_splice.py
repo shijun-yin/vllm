@@ -474,11 +474,24 @@ class SpecStateExtension:
         splice = self.model_runner.splice
         if splice is None:
             return None
+        corpus_start = splice.suffix_stats.shape[0] // 2
         return {
             "model_accepted": int(splice.model_stats[..., 0].sum().item()),
             "model_observed": int(splice.model_stats[..., 1].sum().item()),
             "suffix_accepted": int(splice.suffix_stats[..., 0].sum().item()),
             "suffix_observed": int(splice.suffix_stats[..., 1].sum().item()),
+            "local_suffix_accepted": int(
+                splice.suffix_stats[:corpus_start, ..., 0].sum().item()
+            ),
+            "local_suffix_observed": int(
+                splice.suffix_stats[:corpus_start, ..., 1].sum().item()
+            ),
+            "corpus_suffix_accepted": int(
+                splice.suffix_stats[corpus_start:, ..., 0].sum().item()
+            ),
+            "corpus_suffix_observed": int(
+                splice.suffix_stats[corpus_start:, ..., 1].sum().item()
+            ),
         }
 
     def enable_stage_profile(self, record_events=True):
@@ -513,7 +526,7 @@ def add_prompt(prompts, tokenizer, request_id, content, max_prompt_tokens):
         prompts.append({"id": request_id, "text": text, "prompt_tokens": prompt_tokens})
 
 
-def load_prompts(tokenizer, dataset, count, max_prompt_tokens):
+def load_prompts(tokenizer, dataset, count, max_prompt_tokens, offset=0):
     prompts = []
     if dataset == "blazedit":
         path = (
@@ -537,7 +550,7 @@ def load_prompts(tokenizer, dataset, count, max_prompt_tokens):
                 content,
                 max_prompt_tokens,
             )
-            if len(prompts) == count:
+            if len(prompts) == offset + count:
                 break
     elif dataset.startswith("spec_"):
         category = dataset.removeprefix("spec_")
@@ -557,7 +570,7 @@ def load_prompts(tokenizer, dataset, count, max_prompt_tokens):
                 row["turns"][0],
                 max_prompt_tokens,
             )
-            if len(prompts) == count:
+            if len(prompts) == offset + count:
                 break
     else:
         category = dataset.removeprefix("speed_")
@@ -578,11 +591,13 @@ def load_prompts(tokenizer, dataset, count, max_prompt_tokens):
                 row["turns"][0],
                 max_prompt_tokens,
             )
-            if len(prompts) == count:
+            if len(prompts) == offset + count:
                 break
-    if len(prompts) != count:
-        raise RuntimeError(f"Only {len(prompts)} {dataset} prompts fit the limit")
-    return prompts
+    if len(prompts) != offset + count:
+        raise RuntimeError(
+            f"Only {len(prompts)} {dataset} prompts fit the limit at offset {offset}"
+        )
+    return prompts[offset:]
 
 
 def metric_values(llm):
@@ -697,6 +712,8 @@ def main():
     parser.add_argument("--mode", choices=["no_spec", "pure", "splice"], required=True)
     parser.add_argument("--datasets", default=",".join(DATASETS[:4]))
     parser.add_argument("--num-prompts", type=int, default=16)
+    parser.add_argument("--prompt-offset", type=int, default=0)
+    parser.add_argument("--history-offset", type=int)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--hot-rounds", type=int, default=2)
     parser.add_argument("--warmup-wave", action="store_true")
@@ -728,6 +745,10 @@ def main():
     args = parser.parse_args()
     if (args.quality_profile or args.feedback_trace) and args.mode != "splice":
         parser.error("--quality-profile/--feedback-trace require --mode splice")
+    if args.prompt_offset < 0 or (args.history_offset or 0) < 0:
+        parser.error("prompt offsets must be non-negative")
+    if args.history_offset is not None and args.mode != "splice":
+        parser.error("--history-offset requires --mode splice")
 
     if args.family == "mtp":
         model = (
@@ -756,10 +777,28 @@ def main():
     tokenizer = AutoTokenizer.from_pretrained(str(model), revision=args.target_revision)
     prompts = {
         dataset: load_prompts(
-            tokenizer, dataset, args.num_prompts, args.max_prompt_tokens
+            tokenizer,
+            dataset,
+            args.num_prompts,
+            args.max_prompt_tokens,
+            args.prompt_offset,
         )
         for dataset in datasets
     }
+    history_prompts = (
+        {
+            dataset: load_prompts(
+                tokenizer,
+                dataset,
+                args.num_prompts,
+                args.max_prompt_tokens,
+                args.history_offset,
+            )
+            for dataset in datasets
+        }
+        if args.history_offset is not None
+        else None
+    )
     if args.prepare_only:
         for dataset, items in prompts.items():
             print(
@@ -826,7 +865,17 @@ def main():
         if args.warmup_wave:
             run_wave(llm, prompts[dataset], "warmup", args)
             llm.collective_rpc("reset_spec_state")
-        waves = [run_wave(llm, prompts[dataset], "cold", args)]
+        history_wave = None
+        if history_prompts is not None:
+            history_wave = run_wave(llm, history_prompts[dataset], "history", args)
+        waves = [
+            run_wave(
+                llm,
+                prompts[dataset],
+                "measurement" if history_wave is not None else "cold",
+                args,
+            )
+        ]
         waves.extend(
             run_wave(llm, prompts[dataset], f"hot-{index + 1}", args)
             for index in range(args.hot_rounds)
@@ -834,6 +883,17 @@ def main():
         results[dataset] = {
             "ids": [prompt["id"] for prompt in prompts[dataset]],
             "prompt_tokens": [prompt["prompt_tokens"] for prompt in prompts[dataset]],
+            "history_ids": (
+                [prompt["id"] for prompt in history_prompts[dataset]]
+                if history_prompts is not None
+                else None
+            ),
+            "history_prompt_tokens": (
+                [prompt["prompt_tokens"] for prompt in history_prompts[dataset]]
+                if history_prompts is not None
+                else None
+            ),
+            "history_wave": history_wave,
             "waves": waves,
             "hybrid_stats": llm.collective_rpc("read_hybrid_stats")[0],
         }
@@ -873,6 +933,8 @@ def main():
         "max_tokens": args.max_tokens,
         "prefix_len": args.prefix_len,
         "corpus_tokens": args.corpus_tokens,
+        "prompt_offset": args.prompt_offset,
+        "history_offset": args.history_offset,
         "seed_base": args.seed_base,
         "quality_profile": args.quality_profile or None,
         "feedback_trace": args.feedback_trace or None,
