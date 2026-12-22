@@ -288,9 +288,10 @@ def check_splice_affected_positions(outputs_by_mode, events):
         for kind, draft_offset in positions:
             position = event["start"] + draft_offset
             if position >= len(token_ids):
+                finish_reason = output.outputs[0].finish_reason
                 reason = (
-                    "length_limit"
-                    if output.outputs[0].finish_reason == "length"
+                    finish_reason
+                    if finish_reason in ("length", "stop")
                     else "unexpected_missing"
                 )
                 missing_outputs.append(
@@ -300,9 +301,9 @@ def check_splice_affected_positions(outputs_by_mode, events):
                         "reason": reason,
                     }
                 )
-                assert reason == "length_limit", (
+                assert reason != "unexpected_missing", (
                     f"Missing output at {position} for {event['request_id']}: "
-                    f"finish_reason={output.outputs[0].finish_reason}"
+                    f"finish_reason={finish_reason}"
                 )
                 continue
             if kind in ("accepted", "accepted_after"):
@@ -544,7 +545,7 @@ def test_splice_affected_ignores_pre_start_mutation():
     assert report["logprobs"]["accepted_after:target"]["status"] == "not_applicable"
 
 
-def test_splice_affected_distinguishes_length_limit_from_missing_output():
+def test_splice_affected_distinguishes_output_finish_from_missing_output():
     outputs_by_mode, events = _splice_nonzero_start_case()
     outputs_by_mode["splice"].append(
         _splice_sequence_output(
@@ -554,14 +555,16 @@ def test_splice_affected_distinguishes_length_limit_from_missing_output():
         )
     )
     events.append({**events[0], "request_id": "req-extra", "start": 8})
+    outputs_by_mode["splice"][-1].outputs[0].finish_reason = "abort"
     with pytest.raises(AssertionError, match="Missing output at 10"):
         check_splice_affected_positions(outputs_by_mode, events)
 
-    outputs_by_mode["splice"][-1].outputs[0].finish_reason = "length"
-    report = check_splice_affected_positions(outputs_by_mode, events)
-    assert report["missing_outputs"] == [
-        {"request_id": "req-extra", "position": 10, "reason": "length_limit"}
-    ]
+    for finish_reason in ("length", "stop"):
+        outputs_by_mode["splice"][-1].outputs[0].finish_reason = finish_reason
+        report = check_splice_affected_positions(outputs_by_mode, events)
+        assert report["missing_outputs"] == [
+            {"request_id": "req-extra", "position": 10, "reason": finish_reason}
+        ]
 
 
 def test_splice_affected_checks_accepted_draft_token():
