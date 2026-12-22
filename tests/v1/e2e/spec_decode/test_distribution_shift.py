@@ -893,7 +893,13 @@ def test_splice_k15_real_switch_preserves_sampling_distribution(
         num_speculative_tokens=15,
         min_match_length=4,
         max_tree_depth=24,
-        num_samples=1000 if batch_invariant else 500,
+        num_samples=(
+            2000
+            if batch_invariant and not async_scheduling
+            else 1000
+            if batch_invariant
+            else 500
+        ),
         max_tokens=32,
         temperature=0.8,
         top_k=-1,
