@@ -12,6 +12,7 @@ from pathlib import Path
 import torch
 from datasets import load_dataset
 from transformers import AutoTokenizer
+from validate_benchmark_result import validate_payload
 
 import vllm
 from vllm import LLM, SamplingParams
@@ -510,6 +511,31 @@ class SpecStateExtension:
         return self.stage_profiler.snapshot()
 
 
+def file_sha256(path):
+    if path is None or not Path(path).is_file():
+        return None
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def dataset_file(dataset):
+    if dataset == "blazedit":
+        return (
+            ROOT / "data/blazedit_5k/data/train-00000-of-00001-cd50d93ebdf7cd84.parquet"
+        )
+    if dataset.startswith("spec_"):
+        return ROOT / "data/spec_bench/question.jsonl"
+    return ROOT / "data/speed_bench/qualitative/test-00000-of-00001.parquet"
+
+
+def prompt_sha256(prompts):
+    content = [[prompt["id"], prompt["text"]] for prompt in prompts]
+    return hashlib.sha256(json.dumps(content, ensure_ascii=False).encode()).hexdigest()
+
+
 def render(tokenizer, content):
     return tokenizer.apply_chat_template(
         [{"role": "user", "content": content}],
@@ -883,6 +909,8 @@ def main():
         results[dataset] = {
             "ids": [prompt["id"] for prompt in prompts[dataset]],
             "prompt_tokens": [prompt["prompt_tokens"] for prompt in prompts[dataset]],
+            "prompt_sha256": prompt_sha256(prompts[dataset]),
+            "dataset_sha256": file_sha256(dataset_file(dataset)),
             "history_ids": (
                 [prompt["id"] for prompt in history_prompts[dataset]]
                 if history_prompts is not None
@@ -890,6 +918,11 @@ def main():
             ),
             "history_prompt_tokens": (
                 [prompt["prompt_tokens"] for prompt in history_prompts[dataset]]
+                if history_prompts is not None
+                else None
+            ),
+            "history_prompt_sha256": (
+                prompt_sha256(history_prompts[dataset])
                 if history_prompts is not None
                 else None
             ),
@@ -911,6 +944,26 @@ def main():
         code_diff = b""
         code_status = ""
     output = {
+        "schema_version": 1,
+        "complete": True,
+        "run_id": os.environ.get("BENCH_RUN_ID", f"manual-{time.time_ns()}"),
+        "script_sha256": file_sha256(__file__),
+        "vllm_version": vllm.__version__,
+        "device_name": (
+            torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+        ),
+        "target_config_sha256": file_sha256(model / "config.json"),
+        "target_index_sha256": file_sha256(model / "model.safetensors.index.json"),
+        "draft_config_sha256": (
+            file_sha256(draft_model / "config.json")
+            if draft_model is not None
+            else None
+        ),
+        "draft_index_sha256": (
+            file_sha256(draft_model / "model.safetensors.index.json")
+            if draft_model is not None
+            else None
+        ),
         "code_sha": code_sha,
         "code_dirty": bool(code_status),
         "code_diff_sha256": hashlib.sha256(code_diff).hexdigest(),
@@ -933,6 +986,7 @@ def main():
         "max_tokens": args.max_tokens,
         "prefix_len": args.prefix_len,
         "corpus_tokens": args.corpus_tokens,
+        "num_prompts": args.num_prompts,
         "prompt_offset": args.prompt_offset,
         "history_offset": args.history_offset,
         "seed_base": args.seed_base,
@@ -948,10 +1002,25 @@ def main():
         "native_iteration_details": args.native_iteration_details or None,
         "jit_verbose": args.jit_verbose or None,
         "warmup_wave": args.warmup_wave or None,
+        "hot_rounds": args.hot_rounds,
+        "measurement_waves_per_dataset": 1 + args.hot_rounds,
+        "dataset_count": len(results),
+        "dataset_manifest_sha256": hashlib.sha256(
+            json.dumps(
+                {dataset: file_sha256(dataset_file(dataset)) for dataset in datasets},
+                sort_keys=True,
+            ).encode()
+        ).hexdigest(),
         "wsl_pin_memory": os.environ.get("VLLM_WSL2_ENABLE_PIN_MEMORY"),
         "results": results,
     }
-    Path(args.output).write_text(json.dumps(output, indent=2))
+    validate_payload(output)
+    output_path = Path(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_name(output_path.name + ".tmp")
+    temporary_path.write_text(json.dumps(output, indent=2))
+    validate_payload(json.loads(temporary_path.read_text()))
+    temporary_path.replace(output_path)
     print("UPSTREAM_BENCH_RESULT=" + json.dumps(output), flush=True)
 
 

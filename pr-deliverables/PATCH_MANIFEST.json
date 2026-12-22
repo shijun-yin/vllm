@@ -1,0 +1,16 @@
+{
+  "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
+  "target_sha": "cded72f1db507c82741f90bec5ad25b7064fb82d",
+  "target_tree_sha": "0c39a86a23ea7d7b57e7e8c6be57562e82c3a24d",
+  "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
+  "patch_sha256": "3de4aaedf42c527878f3222b415c3af4716bfa830124846068c94ca7b7c90364",
+  "changed_files": 25,
+  "verification": {
+    "git_apply_index_check": "passed",
+    "tree_after_apply_matches_target": true,
+    "synthetic_tests": "15 passed, 15 deselected in 5.56s",
+    "real_switch_collection": "8/30 tests collected (22 deselected)",
+    "end_to_end_tests_run": false,
+    "end_to_end_reason": "Paused by user; K15 and real-model runs require explicit go-ahead"
+  }
+}

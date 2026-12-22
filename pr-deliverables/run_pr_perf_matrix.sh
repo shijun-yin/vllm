@@ -5,15 +5,37 @@ ROOT=/root/qwen35-9b-deploy
 PY=$ROOT/.venv/bin/python
 OUT=${OUT:-$ROOT/results/pr-performance}
 CORPUS_TOKENS=${CORPUS_TOKENS:-65536}
+RESUME=${RESUME:-0}
+RUN_ID=${RUN_ID:-run-$(date +%Y%m%dT%H%M%S)-$$}
+export BENCH_RUN_ID="$RUN_ID"
+source "$(dirname "$0")/benchmark_manifest.sh"
 mkdir -p "$OUT"
 
 run_case() {
     batch="$1"
     seed="$2"
     order="$3"
+    local reuse_pure=0 reuse_splice=0
+    if benchmark_can_reuse "$OUT/b${batch}_s${seed}_pure.json" pure "$CORPUS_TOKENS" "$batch" "$seed" 16 2 -1; then
+        reuse_pure=1
+        echo "BENCH_REUSE b${batch}_s${seed}_pure"
+    fi
+    if benchmark_can_reuse "$OUT/b${batch}_s${seed}_splice.json" splice "$CORPUS_TOKENS" "$batch" "$seed" 16 2 -1; then
+        reuse_splice=1
+        echo "BENCH_REUSE b${batch}_s${seed}_splice"
+    fi
+    if ((reuse_pure != reuse_splice)); then
+        echo "BENCH_PAIR_RERUN b${batch}_s${seed}"
+        reuse_pure=0
+        reuse_splice=0
+    fi
     for mode in $order; do
         tag="b${batch}_s${seed}_${mode}"
-        if [[ -f "$OUT/$tag.json" ]]; then
+        if [[ "$mode" == "pure" && "$reuse_pure" == "1" ]]; then
+            echo "BENCH_SKIP $tag"
+            continue
+        fi
+        if [[ "$mode" == "splice" && "$reuse_splice" == "1" ]]; then
             echo "BENCH_SKIP $tag"
             continue
         fi

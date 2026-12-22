@@ -13,9 +13,9 @@ Add opt-in suffix splicing for single-module MTP, standard DFlash, and DFlash2. 
 
 ## Validation
 
-Validation commands and raw summaries are below. The latest tests ran on commit `667fec4dba57e65fa64192a2af6b60ce7f676d05`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `cded72f1db507c82741f90bec5ad25b7064fb82d`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `667fec4dba57e65fa64192a2af6b60ce7f676d05`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `cded72f1db507c82741f90bec5ad25b7064fb82d`. On this branch:
 
 - Ruff 0.17.2 check and format pass for all 22 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -47,7 +47,7 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
 
   The three deselected cases require a multi-GPU PP world.
 
-- Structured-output and real-switch distribution checks completed in sync/async modes on `fd9be8dda7`; the target-only async case was rerun independently after installing the exact `fcdb8ddb8c` precompiled wheel (`1 passed in 210.19s`). The later `667fec4dba` commit changes only the sampling test, not product code.
+- Structured-output and real-switch distribution checks completed in sync/async modes on `fd9be8dda7`; the target-only async case was rerun independently after installing the exact `fcdb8ddb8c` precompiled wheel (`1 passed in 210.19s`). The later test-only commits do not change product code.
 
 - Final-commit synthetic affected-position and mutation checks:
 
@@ -57,22 +57,18 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   ```
 
   ```text
-  11 passed, 11 deselected in 8.52s
+  15 passed, 15 deselected in 5.42s
   ```
 
-- Final-commit real-switch sampling, with default CUDA and batch-invariant modes each covered in sync and async scheduling in one invocation:
-
-  ```bash
-  HF_HUB_OFFLINE=1 /root/qwen35-9b-deploy/.venv/bin/python -m pytest -q -s \
-    tests/v1/e2e/spec_decode/test_distribution_shift.py \
-    -k real_switch_preserves_sampling_distribution
-  ```
+- Real-switch validation status: the earlier `667fec4dba` K3 checker passed default/batch-invariant and sync/async modes in one invocation (`4 passed, 18 deselected in 980.46s`), with zero maximum absolute logprob error at every compared position. See `h20_results/p4-sampling-coverage.md`. The current `cded72f1db` checker adds lifecycle/round identity, duplicate and conflict rejection, complete reached/visible/match denominators, EOS/length classification, distribution-group deduplication, and K15 test definitions. The K3+K15 cases are collected successfully:
 
   ```text
-  4 passed, 18 deselected in 980.46s (0:16:20)
+  8/30 tests collected (22 deselected)
   ```
 
-  Every compared position has zero maximum absolute logprob error. Coverage is reported per affected-position category and reference; low-sample `rejected_after` cases remain explicitly marked `insufficient_coverage` rather than being counted as fully validated. See `h20_results/p4-sampling-coverage.md` and the raw JSON/log. Shutdown weak-reference release also passed (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
+  These current real-model cases have **not** been rerun because the user paused end-to-end execution. Final K3/K15 sampling validation remains pending. Shutdown weak-reference release passed previously (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
+
+- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and passes the same 15 synthetic tests plus collection of all 8 K3/K15 real-switch cases. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units for the later enabled run.
 
 - MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion:
 
@@ -93,7 +89,7 @@ The PP/DCP/PCP regression cases failed with `DID NOT RAISE ValueError` before th
 
 Command: `bash /root/qwen35-9b-deploy/run_pr_perf_matrix.sh`. The script alternates pure/splice execution, uses two hot waves after warmup, and runs B4 with seeds 91000/191000/291000/391000 and B8/B16 with seeds 91000/291000. Configuration: Qwen3-4B-FP8 + Qwen3-4B-DFlash-b16, block16 / K=15, prefix 1, 64K corpus, 16 prompts per dataset, 384 max tokens, temperature 0.8. All 16 runs completed; request IDs and prompt token counts match within each pair, and every splice result has suffix observations. The same prompts are repeated in both hot waves, so the table does not measure independent-prompt generalization.
 
-Current product-code RTX results, measured at `fd9be8dda7` before the test-only `667fec4dba` commit, with `be4f00ed78` shown as the pre-review-fix baseline:
+Current product-code RTX results, measured at `fd9be8dda7` before the test-only commits, with `be4f00ed78` shown as the pre-review-fix baseline:
 
 | Batch | Dataset | Seeds | Pure tok/s | Splice tok/s | Mean delta | Baseline mean delta |
 |---:|---|---:|---:|---:|---:|---:|
@@ -119,11 +115,12 @@ not consistently positive, so these results do not justify replacing the full
 configuration with local-only mode. The archived full-splice column is a
 cross-run exploratory reference, not a same-round three-mode comparison.
 
-The independent-prompt G0/G3 experiment has one completed seed and was then
-paused. With eight disjoint same-domain history prompts and eight measurement
-prompts, G3/G0 is -1.07% for Blazedit, -1.98% for Coding, and +4.02% for RAG.
-This does not establish repeatable independent-prompt generalization; see
-`CROSS_REQUEST_ABLATION.md` for acceptance lengths, output volumes, and timing.
+The independent-prompt G0/G3 experiment completed two seeds with eight disjoint
+same-domain history prompts and eight measurement prompts. G3/G0 is negative in
+5/6 dataset-seed pairs; only seed 91000 RAG is positive (+4.02%), while seed
+291000 RAG is -2.53%. This does not establish repeatable independent-prompt
+generalization. See `CROSS_REQUEST_ABLATION.md` for acceptance lengths, output
+volumes, and timing.
 
 <details>
 <summary>Per-seed benchmark results</summary>
@@ -159,7 +156,7 @@ This does not establish repeatable independent-prompt generalization; see
 
 ### Expanded H20 seed coverage
 
-These are historical results from an earlier implementation, not measurements of `667fec4dba`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
+These are historical results from an earlier implementation, not measurements of `cded72f1db`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
 
 The matrix was expanded with six additional independent seed bases. Including
 the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The
