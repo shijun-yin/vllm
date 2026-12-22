@@ -752,6 +752,7 @@ def check_splice_real_switch_sampling(
     temperature,
     top_k,
     enforce_eager,
+    prompt,
 ):
     monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
     monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
@@ -809,8 +810,7 @@ def check_splice_real_switch_sampling(
             if mode == "splice":
                 runner.llm.collective_rpc("enable_splice_trace")
             outputs = runner.get_llm().chat(
-                [[{"role": "user", "content": "Name a random European capital."}]]
-                * num_samples,
+                [[{"role": "user", "content": prompt}]] * num_samples,
                 params,
                 use_tqdm=False,
                 chat_template_kwargs={"enable_thinking": False},
@@ -835,6 +835,7 @@ def check_splice_real_switch_sampling(
         temperature=temperature,
         top_k=top_k,
         enforce_eager=enforce_eager,
+        prompt=prompt,
     )
     print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 
@@ -876,6 +877,7 @@ def test_splice_real_switch_preserves_sampling_distribution(
         temperature=1.0,
         top_k=3,
         enforce_eager=True,
+        prompt="Name a random European capital.",
     )
 
 
@@ -896,6 +898,10 @@ def test_splice_k15_real_switch_preserves_sampling_distribution(
         temperature=0.8,
         top_k=-1,
         enforce_eager=False,
+        prompt=(
+            "Repeat this passage exactly, then name a random European capital.\n\n"
+            + "The quick brown fox jumps over the lazy dog.\n" * 3
+        ),
     )
 
 
