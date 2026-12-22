@@ -4,8 +4,10 @@ import json
 import os
 import random
 import subprocess
+import sys
 import time
 from collections import Counter, defaultdict
+from importlib.metadata import distributions
 from itertools import pairwise
 from pathlib import Path
 
@@ -930,6 +932,13 @@ def main():
             "waves": waves,
             "hybrid_stats": llm.collective_rpc("read_hybrid_stats")[0],
         }
+    dependency_manifest = json.dumps(
+        {
+            distribution.metadata["Name"].lower(): distribution.version
+            for distribution in distributions()
+        },
+        sort_keys=True,
+    )
     try:
         source = ROOT / "vllm-pr-main"
         code_sha = subprocess.check_output(
@@ -949,6 +958,11 @@ def main():
         "run_id": os.environ.get("BENCH_RUN_ID", f"manual-{time.time_ns()}"),
         "script_sha256": file_sha256(__file__),
         "vllm_version": vllm.__version__,
+        "python_version": sys.version,
+        "dependency_manifest_sha256": hashlib.sha256(
+            dependency_manifest.encode()
+        ).hexdigest(),
+        "dependency_manifest": dependency_manifest,
         "device_name": (
             torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
         ),

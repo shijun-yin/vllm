@@ -1,0 +1,2426 @@
+[
+  {
+    "batch_invariant": false,
+    "comparison_positions": 508,
+    "distribution_groups": [
+      {
+        "kinds": [
+          "accepted"
+        ],
+        "position": 10,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 11,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 12,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 13,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 14,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 15,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 16,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "rejected"
+        ],
+        "position": 20,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      }
+    ],
+    "enforce_eager": false,
+    "events": 94,
+    "logprobs": {
+      "accepted:native": {
+        "coverage": 1.0,
+        "expected": 71,
+        "matches": 71,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 71,
+        "status": "checked",
+        "visible": 71
+      },
+      "accepted:native_repeat": {
+        "coverage": 1.0,
+        "expected": 71,
+        "matches": 71,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 71,
+        "status": "checked",
+        "visible": 71
+      },
+      "accepted:target": {
+        "coverage": 1.0,
+        "expected": 71,
+        "matches": 71,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 71,
+        "status": "checked",
+        "visible": 71
+      },
+      "accepted_after:native": {
+        "coverage": 1.0,
+        "expected": 426,
+        "matches": 426,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 426,
+        "status": "checked",
+        "visible": 426
+      },
+      "accepted_after:native_repeat": {
+        "coverage": 1.0,
+        "expected": 426,
+        "matches": 426,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 426,
+        "status": "checked",
+        "visible": 426
+      },
+      "accepted_after:target": {
+        "coverage": 1.0,
+        "expected": 426,
+        "matches": 426,
+        "max_absolute_error": 2.3841846541472478e-07,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 2.3841846541472478e-07,
+        "reached": 426,
+        "status": "checked",
+        "visible": 426
+      },
+      "rejected:native": {
+        "coverage": 1.0,
+        "expected": 11,
+        "matches": 11,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 12,
+        "p95_absolute_error": 0.0,
+        "reached": 23,
+        "status": "checked",
+        "visible": 11
+      },
+      "rejected:native_repeat": {
+        "coverage": 1.0,
+        "expected": 11,
+        "matches": 11,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 12,
+        "p95_absolute_error": 0.0,
+        "reached": 23,
+        "status": "checked",
+        "visible": 11
+      },
+      "rejected:target": {
+        "coverage": 1.0,
+        "expected": 11,
+        "matches": 11,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 12,
+        "p95_absolute_error": 0.0,
+        "reached": 23,
+        "status": "checked",
+        "visible": 11
+      },
+      "rejected_after:native": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:native_repeat": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:target": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      }
+    },
+    "max_output_tokens": 32,
+    "max_tree_depth": 24,
+    "min_match_length": 4,
+    "missing_outputs": [
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "159",
+        "request_lifecycle": "159-bf2eb5e2",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "160",
+        "request_lifecycle": "160-8edc7558",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "161",
+        "request_lifecycle": "161-bf7b5d63",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "162",
+        "request_lifecycle": "162-aeeae6cd",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "163",
+        "request_lifecycle": "163-9c1afc7c",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "164",
+        "request_lifecycle": "164-96eac25a",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "165",
+        "request_lifecycle": "165-878c87b8",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "166",
+        "request_lifecycle": "166-97233165",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "167",
+        "request_lifecycle": "167-8930bac6",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "168",
+        "request_lifecycle": "168-906ddf94",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "169",
+        "request_lifecycle": "169-ba0a76ae",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 14,
+        "reason": "length",
+        "request_id": "170",
+        "request_lifecycle": "170-8a4768c7",
+        "start": 27,
+        "verified": 15
+      }
+    ],
+    "missing_positions": {
+      "rejected": 12
+    },
+    "num_samples": 500,
+    "num_speculative_tokens": 15,
+    "prompt": "Repeat this passage exactly, then name a random European capital.\n\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n",
+    "reached_events": 94,
+    "reached_positions": {
+      "accepted": 71,
+      "accepted_after": 426,
+      "rejected": 23
+    },
+    "temperature": 0.8,
+    "top_k": -1,
+    "unique_requests": 94,
+    "unique_rounds": 94,
+    "unvalidated_categories": [],
+    "visible_positions": {
+      "accepted": 71,
+      "accepted_after": 426,
+      "rejected": 11
+    },
+    "mode": "default-sync"
+  },
+  {
+    "batch_invariant": false,
+    "comparison_positions": 614,
+    "distribution_groups": [
+      {
+        "kinds": [
+          "accepted"
+        ],
+        "position": 10,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 11,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 12,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 13,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 14,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 15,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 16,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      },
+      {
+        "kinds": [
+          "rejected"
+        ],
+        "position": 20,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562
+        ],
+        "samples": {
+          "native": 500,
+          "native_repeat": 500,
+          "splice": 500,
+          "target": 500
+        }
+      }
+    ],
+    "enforce_eager": false,
+    "events": 109,
+    "logprobs": {
+      "accepted:native": {
+        "coverage": 1.0,
+        "expected": 86,
+        "matches": 86,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 86,
+        "status": "checked",
+        "visible": 86
+      },
+      "accepted:native_repeat": {
+        "coverage": 1.0,
+        "expected": 86,
+        "matches": 86,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 86,
+        "status": "checked",
+        "visible": 86
+      },
+      "accepted:target": {
+        "coverage": 1.0,
+        "expected": 86,
+        "matches": 86,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 86,
+        "status": "checked",
+        "visible": 86
+      },
+      "accepted_after:native": {
+        "coverage": 1.0,
+        "expected": 516,
+        "matches": 516,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 516,
+        "status": "checked",
+        "visible": 516
+      },
+      "accepted_after:native_repeat": {
+        "coverage": 1.0,
+        "expected": 516,
+        "matches": 516,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 516,
+        "status": "checked",
+        "visible": 516
+      },
+      "accepted_after:target": {
+        "coverage": 1.0,
+        "expected": 516,
+        "matches": 516,
+        "max_absolute_error": 2.3841846541472478e-07,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 2.3841846541472478e-07,
+        "reached": 516,
+        "status": "checked",
+        "visible": 516
+      },
+      "rejected:native": {
+        "coverage": 1.0,
+        "expected": 12,
+        "matches": 12,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 11,
+        "p95_absolute_error": 0.0,
+        "reached": 23,
+        "status": "checked",
+        "visible": 12
+      },
+      "rejected:native_repeat": {
+        "coverage": 1.0,
+        "expected": 12,
+        "matches": 12,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 11,
+        "p95_absolute_error": 0.0,
+        "reached": 23,
+        "status": "checked",
+        "visible": 12
+      },
+      "rejected:target": {
+        "coverage": 1.0,
+        "expected": 12,
+        "matches": 12,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 11,
+        "p95_absolute_error": 0.0,
+        "reached": 23,
+        "status": "checked",
+        "visible": 12
+      },
+      "rejected_after:native": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:native_repeat": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:target": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      }
+    },
+    "max_output_tokens": 32,
+    "max_tree_depth": 24,
+    "min_match_length": 4,
+    "missing_outputs": [
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "105",
+        "request_lifecycle": "105-8f84c0eb",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "106",
+        "request_lifecycle": "106-b3f28861",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "107",
+        "request_lifecycle": "107-8d8dc9fa",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "108",
+        "request_lifecycle": "108-b104726b",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "109",
+        "request_lifecycle": "109-9f8eb8c6",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "110",
+        "request_lifecycle": "110-930a4bf2",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "111",
+        "request_lifecycle": "111-b25963d4",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "112",
+        "request_lifecycle": "112-86063725",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "113",
+        "request_lifecycle": "113-bc289e68",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "114",
+        "request_lifecycle": "114-b1609168",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "115",
+        "request_lifecycle": "115-9742b0c3",
+        "start": 27,
+        "verified": 15
+      }
+    ],
+    "missing_positions": {
+      "rejected": 11
+    },
+    "num_samples": 500,
+    "num_speculative_tokens": 15,
+    "prompt": "Repeat this passage exactly, then name a random European capital.\n\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n",
+    "reached_events": 109,
+    "reached_positions": {
+      "accepted": 86,
+      "accepted_after": 516,
+      "rejected": 23
+    },
+    "temperature": 0.8,
+    "top_k": -1,
+    "unique_requests": 109,
+    "unique_rounds": 109,
+    "unvalidated_categories": [],
+    "visible_positions": {
+      "accepted": 86,
+      "accepted_after": 516,
+      "rejected": 12
+    },
+    "mode": "default-async"
+  },
+  {
+    "batch_invariant": true,
+    "comparison_positions": 2912,
+    "distribution_groups": [
+      {
+        "kinds": [
+          "accepted"
+        ],
+        "position": 10,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 11,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 12,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 13,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 14,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 15,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 16,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      },
+      {
+        "kinds": [
+          "rejected"
+        ],
+        "position": 20,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562
+        ],
+        "samples": {
+          "native": 2000,
+          "native_repeat": 2000,
+          "splice": 2000,
+          "target": 2000
+        }
+      }
+    ],
+    "enforce_eager": false,
+    "events": 441,
+    "logprobs": {
+      "accepted:native": {
+        "coverage": 1.0,
+        "expected": 414,
+        "matches": 414,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 414,
+        "status": "checked",
+        "visible": 414
+      },
+      "accepted:native_repeat": {
+        "coverage": 1.0,
+        "expected": 414,
+        "matches": 414,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 414,
+        "status": "checked",
+        "visible": 414
+      },
+      "accepted:target": {
+        "coverage": 1.0,
+        "expected": 414,
+        "matches": 414,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 414,
+        "status": "checked",
+        "visible": 414
+      },
+      "accepted_after:native": {
+        "coverage": 1.0,
+        "expected": 2484,
+        "matches": 2484,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 2484,
+        "status": "checked",
+        "visible": 2484
+      },
+      "accepted_after:native_repeat": {
+        "coverage": 1.0,
+        "expected": 2484,
+        "matches": 2484,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 2484,
+        "status": "checked",
+        "visible": 2484
+      },
+      "accepted_after:target": {
+        "coverage": 1.0,
+        "expected": 2484,
+        "matches": 2484,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 2484,
+        "status": "checked",
+        "visible": 2484
+      },
+      "rejected:native": {
+        "coverage": 1.0,
+        "expected": 14,
+        "matches": 14,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 13,
+        "p95_absolute_error": 0.0,
+        "reached": 27,
+        "status": "checked",
+        "visible": 14
+      },
+      "rejected:native_repeat": {
+        "coverage": 1.0,
+        "expected": 14,
+        "matches": 14,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 13,
+        "p95_absolute_error": 0.0,
+        "reached": 27,
+        "status": "checked",
+        "visible": 14
+      },
+      "rejected:target": {
+        "coverage": 1.0,
+        "expected": 14,
+        "matches": 14,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 13,
+        "p95_absolute_error": 0.0,
+        "reached": 27,
+        "status": "checked",
+        "visible": 14
+      },
+      "rejected_after:native": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:native_repeat": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:target": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      }
+    },
+    "max_output_tokens": 32,
+    "max_tree_depth": 24,
+    "min_match_length": 4,
+    "missing_outputs": [
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "117",
+        "request_lifecycle": "117-b340c740",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "118",
+        "request_lifecycle": "118-b42b96f7",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "119",
+        "request_lifecycle": "119-a1a5ed73",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "120",
+        "request_lifecycle": "120-a63a7148",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "121",
+        "request_lifecycle": "121-be7edba7",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "122",
+        "request_lifecycle": "122-8479349e",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "123",
+        "request_lifecycle": "123-a3bede82",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "124",
+        "request_lifecycle": "124-af1965c6",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "125",
+        "request_lifecycle": "125-889124f2",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "126",
+        "request_lifecycle": "126-af3ed87a",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "127",
+        "request_lifecycle": "127-a38bcaa1",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "128",
+        "request_lifecycle": "128-8798216d",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 11,
+        "reason": "length",
+        "request_id": "129",
+        "request_lifecycle": "129-b81fc474",
+        "start": 27,
+        "verified": 15
+      }
+    ],
+    "missing_positions": {
+      "rejected": 13
+    },
+    "num_samples": 2000,
+    "num_speculative_tokens": 15,
+    "prompt": "Repeat this passage exactly, then name a random European capital.\n\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n",
+    "reached_events": 441,
+    "reached_positions": {
+      "accepted": 414,
+      "accepted_after": 2484,
+      "rejected": 27
+    },
+    "temperature": 0.8,
+    "top_k": -1,
+    "unique_requests": 441,
+    "unique_rounds": 441,
+    "unvalidated_categories": [],
+    "visible_positions": {
+      "accepted": 414,
+      "accepted_after": 2484,
+      "rejected": 14
+    },
+    "mode": "invariant-sync"
+  },
+  {
+    "batch_invariant": true,
+    "comparison_positions": 1222,
+    "distribution_groups": [
+      {
+        "kinds": [
+          "accepted"
+        ],
+        "position": 10,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 11,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 12,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 13,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 14,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 15,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "accepted_after"
+        ],
+        "position": 16,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      },
+      {
+        "kinds": [
+          "rejected"
+        ],
+        "position": 20,
+        "prefix": [
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562,
+          13,
+          2303,
+          785,
+          3974,
+          13876,
+          38835,
+          34208,
+          916,
+          279,
+          15678,
+          5562
+        ],
+        "samples": {
+          "native": 1000,
+          "native_repeat": 1000,
+          "splice": 1000,
+          "target": 1000
+        }
+      }
+    ],
+    "enforce_eager": false,
+    "events": 202,
+    "logprobs": {
+      "accepted:native": {
+        "coverage": 1.0,
+        "expected": 173,
+        "matches": 173,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 173,
+        "status": "checked",
+        "visible": 173
+      },
+      "accepted:native_repeat": {
+        "coverage": 1.0,
+        "expected": 173,
+        "matches": 173,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 173,
+        "status": "checked",
+        "visible": 173
+      },
+      "accepted:target": {
+        "coverage": 1.0,
+        "expected": 173,
+        "matches": 173,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 173,
+        "status": "checked",
+        "visible": 173
+      },
+      "accepted_after:native": {
+        "coverage": 1.0,
+        "expected": 1038,
+        "matches": 1038,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 1038,
+        "status": "checked",
+        "visible": 1038
+      },
+      "accepted_after:native_repeat": {
+        "coverage": 1.0,
+        "expected": 1038,
+        "matches": 1038,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 1038,
+        "status": "checked",
+        "visible": 1038
+      },
+      "accepted_after:target": {
+        "coverage": 1.0,
+        "expected": 1038,
+        "matches": 1038,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": 0.0,
+        "reached": 1038,
+        "status": "checked",
+        "visible": 1038
+      },
+      "rejected:native": {
+        "coverage": 1.0,
+        "expected": 11,
+        "matches": 11,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 18,
+        "p95_absolute_error": 0.0,
+        "reached": 29,
+        "status": "checked",
+        "visible": 11
+      },
+      "rejected:native_repeat": {
+        "coverage": 1.0,
+        "expected": 11,
+        "matches": 11,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 18,
+        "p95_absolute_error": 0.0,
+        "reached": 29,
+        "status": "checked",
+        "visible": 11
+      },
+      "rejected:target": {
+        "coverage": 1.0,
+        "expected": 11,
+        "matches": 11,
+        "max_absolute_error": 0.0,
+        "median_absolute_error": 0.0,
+        "missing": 0,
+        "output_missing": 18,
+        "p95_absolute_error": 0.0,
+        "reached": 29,
+        "status": "checked",
+        "visible": 11
+      },
+      "rejected_after:native": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:native_repeat": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      },
+      "rejected_after:target": {
+        "coverage": 0.0,
+        "expected": 0,
+        "matches": 0,
+        "max_absolute_error": null,
+        "median_absolute_error": null,
+        "missing": 0,
+        "output_missing": 0,
+        "p95_absolute_error": null,
+        "reached": 0,
+        "status": "not_applicable",
+        "visible": 0
+      }
+    },
+    "max_output_tokens": 32,
+    "max_tree_depth": 24,
+    "min_match_length": 4,
+    "missing_outputs": [
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "112",
+        "request_lifecycle": "112-81818d62",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "113",
+        "request_lifecycle": "113-990dc192",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "114",
+        "request_lifecycle": "114-be01c051",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "115",
+        "request_lifecycle": "115-99bbc689",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "116",
+        "request_lifecycle": "116-89f045f5",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 13,
+        "reason": "length",
+        "request_id": "117",
+        "request_lifecycle": "117-9ecd2f24",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "165",
+        "request_lifecycle": "165-ac0c6edd",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "166",
+        "request_lifecycle": "166-92ca4ca6",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "167",
+        "request_lifecycle": "167-9ba24c20",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "168",
+        "request_lifecycle": "168-9b16beef",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "169",
+        "request_lifecycle": "169-abf3c2e6",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "170",
+        "request_lifecycle": "170-ade74ad2",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "171",
+        "request_lifecycle": "171-b7e6be03",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "172",
+        "request_lifecycle": "172-99c582cb",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "173",
+        "request_lifecycle": "173-982eff79",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "174",
+        "request_lifecycle": "174-a6d8be6d",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "175",
+        "request_lifecycle": "175-9ef7aea0",
+        "start": 27,
+        "verified": 15
+      },
+      {
+        "accepted": 5,
+        "finish_reason": "length",
+        "kind": "rejected",
+        "max_output_tokens": 32,
+        "output_length": 32,
+        "position": 32,
+        "proposal_seq": 17,
+        "reason": "length",
+        "request_id": "176",
+        "request_lifecycle": "176-a861e154",
+        "start": 27,
+        "verified": 15
+      }
+    ],
+    "missing_positions": {
+      "rejected": 18
+    },
+    "num_samples": 1000,
+    "num_speculative_tokens": 15,
+    "prompt": "Repeat this passage exactly, then name a random European capital.\n\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n",
+    "reached_events": 202,
+    "reached_positions": {
+      "accepted": 173,
+      "accepted_after": 1038,
+      "rejected": 29
+    },
+    "temperature": 0.8,
+    "top_k": -1,
+    "unique_requests": 202,
+    "unique_rounds": 202,
+    "unvalidated_categories": [],
+    "visible_positions": {
+      "accepted": 173,
+      "accepted_after": 1038,
+      "rejected": 11
+    },
+    "mode": "invariant-async"
+  }
+]

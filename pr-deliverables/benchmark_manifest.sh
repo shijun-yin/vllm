@@ -19,10 +19,13 @@ benchmark_can_reuse() {
     [[ -z "$(git -C "$ROOT/vllm-pr-main" status --porcelain)" ]] || return 1
 
     local code_sha script_sha vllm_version device_name code_path
+    local python_version dependency_manifest
     local target_config target_index draft_config draft_index dataset_manifest
     code_sha=$(git -C "$ROOT/vllm-pr-main" rev-parse HEAD)
     script_sha=$(sha256sum "$ROOT/h20_validation/benchmark_splice.py" | cut -d' ' -f1)
     vllm_version=$("$PY" -c 'import vllm; print(vllm.__version__)')
+    python_version=$("$PY" -c 'import sys; print(sys.version)')
+    dependency_manifest=$("$PY" -c 'import hashlib,json; from importlib.metadata import distributions; manifest=json.dumps({d.metadata["Name"].lower():d.version for d in distributions()},sort_keys=True); print(hashlib.sha256(manifest.encode()).hexdigest())')
     code_path=$("$PY" -c 'import vllm; print(vllm.__file__)')
     device_name=$(nvidia-smi --query-gpu=name --format=csv,noheader | cut -d, -f1)
     target_config=$(benchmark_file_hash "$ROOT/models/Qwen3-4B-FP8/config.json")
@@ -43,6 +46,8 @@ benchmark_can_reuse() {
         --expected "code_path=$code_path" \
         --expected "script_sha256=$script_sha" \
         --expected "vllm_version=$vllm_version" \
+        --expected "python_version=$python_version" \
+        --expected "dependency_manifest_sha256=$dependency_manifest" \
         --expected "device_name=$device_name" \
         --expected "target_config_sha256=$target_config" \
         --expected "target_index_sha256=$target_index" \

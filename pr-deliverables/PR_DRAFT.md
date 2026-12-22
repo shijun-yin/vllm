@@ -1,21 +1,24 @@
-## Overview
+### Motivation
 
-Add opt-in suffix splicing for single-module MTP, standard DFlash, and DFlash2. The model drafter retains a prefix while a GPU suffix lookup can replace the remaining tail, without changing the target's linear draft width or verification method.
+Native DFlash drafting does not reuse repeated suffixes from the current request or completed requests. This change adds an opt-in GPU suffix lookup for repeated code-editing and RAG workloads while preserving the target's linear draft width and verification method. It is disabled by default and does not claim independent-prompt generalization.
 
-## Claims
+### Modifications
 
 - Adds `suffix_hybrid_mode="splice"` with request-local and optional cross-request history, disabled by default.
 - Reuses suffix acceptance feedback to choose between native and suffix tails, with structured-output rows kept on native drafts.
 - Covers scheduler-trimmed corpus ingestion, stop/abort exclusion, request-slot lifecycle, and non-empty-corpus JIT warmup.
 - Explicitly rejects unsupported adaptive verification, `prefill_context_kv_only`, watermarking, trace replay, DBO/microbatching, pipeline parallelism, prefill context parallelism, and decode context parallelism.
-- On RTX 5070 Ti, the current commit's B4 four-seed mean throughput improves by 28.77% on Blazedit, 6.14% on Coding, and 12.77% on RAG. All 16 pure/splice runs completed, and every measured batch/dataset has positive mean throughput gain; full per-seed ranges are reported below.
+
+### Result
+
+- On RTX 5070 Ti with Python 3.14.4, the current commit's B4 four-seed mean full-splice throughput improves by 28.79% on Blazedit, 3.29% on Coding, and 8.31% on RAG. All 24 adjacent N/L/S runs completed with matching manifests, and every measured batch/dataset has positive mean hot-throughput gain; full per-seed results are reported below.
 - Historical H20 runs completed all 16 corresponding configurations on an earlier implementation. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads. These files predate code-SHA provenance and are not validation of the current commit.
 
-## Validation
+### Validation
 
-Validation commands and raw summaries are below. The latest tests ran on commit `cded72f1db507c82741f90bec5ad25b7064fb82d`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `7702b96c4f679f7ea945f5a724afb3bdab1d5a90`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `cded72f1db507c82741f90bec5ad25b7064fb82d`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `7702b96c4f679f7ea945f5a724afb3bdab1d5a90`. On this branch:
 
 - Ruff 0.17.2 check and format pass for all 22 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -60,13 +63,7 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   15 passed, 15 deselected in 5.42s
   ```
 
-- Real-switch validation status: the earlier `667fec4dba` K3 checker passed default/batch-invariant and sync/async modes in one invocation (`4 passed, 18 deselected in 980.46s`), with zero maximum absolute logprob error at every compared position. See `h20_results/p4-sampling-coverage.md`. The current `cded72f1db` checker adds lifecycle/round identity, duplicate and conflict rejection, complete reached/visible/match denominators, EOS/length classification, distribution-group deduplication, and K15 test definitions. The K3+K15 cases are collected successfully:
-
-  ```text
-  8/30 tests collected (22 deselected)
-  ```
-
-  These current real-model cases have **not** been rerun because the user paused end-to-end execution. Final K3/K15 sampling validation remains pending. Shutdown weak-reference release passed previously (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
+- Current real-switch sampling: the K3 checker passed all four default/batch-invariant and sync/async configurations in one invocation (`4 passed, 26 deselected in 946.77s`). K15 with minimum match 4 and non-eager execution also passed all four configurations, using a repeated-passage prompt and 500 default, 1000 invariant-async, and 2000 invariant-sync independent samples to meet the rejection-pair threshold. Every K15 category has `unvalidated_categories=[]`; all accepted and accepted-after positions are paired, each rejected category has at least 11 target matches, and the maximum absolute logprob error is at most `2.3841846541472478e-07`. See `h20_results/p7-k3-sampling-coverage.md` and `h20_results/p10-k15-sampling-coverage.md` plus raw logs. Shutdown weak-reference release passed previously (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
 
 - Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and passes the same 15 synthetic tests plus collection of all 8 K3/K15 real-switch cases. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units for the later enabled run.
 
@@ -87,33 +84,30 @@ The PP/DCP/PCP regression cases failed with `DID NOT RAISE ValueError` before th
 
 ### Performance
 
-Command: `bash /root/qwen35-9b-deploy/run_pr_perf_matrix.sh`. The script alternates pure/splice execution, uses two hot waves after warmup, and runs B4 with seeds 91000/191000/291000/391000 and B8/B16 with seeds 91000/291000. Configuration: Qwen3-4B-FP8 + Qwen3-4B-DFlash-b16, block16 / K=15, prefix 1, 64K corpus, 16 prompts per dataset, 384 max tokens, temperature 0.8. All 16 runs completed; request IDs and prompt token counts match within each pair, and every splice result has suffix observations. The same prompts are repeated in both hot waves, so the table does not measure independent-prompt generalization.
+Command: `PY=/root/qwen35-9b-deploy/.venv-py314/bin/python bash /root/qwen35-9b-deploy/run_nls_matrix.sh`. Measurements use Python 3.14.4, torch 2.14.0+cu132, transformers 5.27.1, and Triton 3.8.0; every JSON records the complete dependency manifest and hash. The initial Python 3.12 run is retained only as an engineering sensitivity reference. Each batch/seed unit runs N (native DFlash), L (request-local splice), and S (full splice) adjacently with order rotation, two hot waves after warmup, and identical manifests. B4 uses seeds 91000/191000/291000/391000 and B8/B16 use 91000/291000. Configuration: Qwen3-4B-FP8 + Qwen3-4B-DFlash-b16, block16 / K=15, prefix 1, 16 prompts per dataset, 384 max tokens, temperature 0.8. All 24 runs completed on `7702b96c4f`; code, script, model configuration, dataset, request, device, and run-ID manifests match within every unit. The same prompts are repeated in both hot waves, so these results do not measure independent-prompt generalization.
 
-Current product-code RTX results, measured at `fd9be8dda7` before the test-only commits, with `be4f00ed78` shown as the pre-review-fix baseline:
+Current same-round hot-throughput results; the final column is the earlier cross-run fd9 S/N reference:
 
-| Batch | Dataset | Seeds | Pure tok/s | Splice tok/s | Mean delta | Baseline mean delta |
+| Batch | Dataset | Seeds | L/N | S/L | S/N | fd9 S/N reference |
 |---:|---|---:|---:|---:|---:|---:|
-| B4 | Blazedit | 4 | 760.81 | 979.06 | +28.77% | +28.55% |
-| B4 | Coding | 4 | 943.45 | 1000.97 | +6.14% | +6.30% |
-| B4 | RAG | 4 | 397.06 | 447.78 | +12.77% | +16.90% |
-| B8 | Blazedit | 2 | 920.57 | 1238.27 | +35.05% | +22.69% |
-| B8 | Coding | 2 | 1261.22 | 1301.59 | +3.15% | +6.48% |
-| B8 | RAG | 2 | 474.53 | 531.57 | +12.29% | +10.77% |
-| B16 | Blazedit | 2 | 924.12 | 1171.64 | +26.77% | +26.77% |
-| B16 | Coding | 2 | 1407.58 | 1457.85 | +3.58% | +4.04% |
-| B16 | RAG | 2 | 466.90 | 502.85 | +7.69% | +7.11% |
+| B4 | Blazedit | 4 | +13.06% | +13.93% | +28.79% | +28.77% |
+| B4 | Coding | 4 | -0.98% | +4.32% | +3.29% | +6.14% |
+| B4 | RAG | 4 | -0.70% | +9.08% | +8.31% | +12.77% |
+| B8 | Blazedit | 2 | +8.78% | +14.68% | +24.75% | +35.05% |
+| B8 | Coding | 2 | -3.52% | +5.99% | +2.19% | +3.15% |
+| B8 | RAG | 2 | -0.32% | +7.67% | +7.32% | +12.29% |
+| B16 | Blazedit | 2 | +11.13% | +13.56% | +26.17% | +26.77% |
+| B16 | Coding | 2 | -0.35% | +1.90% | +1.54% | +3.58% |
+| B16 | RAG | 2 | -1.13% | +8.46% | +7.17% | +7.69% |
 
-The overall direction is preserved. Blazedit B8 improved by 12.36 percentage
-points, while RAG B4 decreased by 4.13 points and Coding B8 decreased by 3.33
-points. Coding B8 includes one negative seed (-2.00%). These are repeated-request
-results and do not establish independent-prompt generalization.
-
-The corpus=0 local-only matrix is reported separately in `LOCAL_ONLY_ABLATION.md`.
-Request-local matching is consistently beneficial only for Blazedit (8/8 positive
-pairs; mean gains of 13.83%, 8.87%, and 11.81% at B4/B8/B16). Coding and RAG are
-not consistently positive, so these results do not justify replacing the full
-configuration with local-only mode. The archived full-splice column is a
-cross-run exploratory reference, not a same-round three-mode comparison.
+All nine S/N mean cells are positive. S/L is positive in all 24 per-seed pairs,
+which directly supports an incremental corpus benefit on repeated requests. Cold
+S/L is negative in 12/24 pairs, so this benefit must not be generalized to fresh
+independent traffic. Request-local matching is consistently beneficial for
+Blazedit, but not for Coding or RAG. See `pr-performance-nls-py314/PERFORMANCE.md`
+for cold and hot aggregates. The older
+fd9 and local-only matrices remain historical sensitivity references, not the
+current same-round evidence.
 
 The independent-prompt G0/G3 experiment completed two seeds with eight disjoint
 same-domain history prompts and eight measurement prompts. G3/G0 is negative in
@@ -123,40 +117,40 @@ generalization. See `CROSS_REQUEST_ABLATION.md` for acceptance lengths, output
 volumes, and timing.
 
 <details>
-<summary>Per-seed benchmark results</summary>
+<summary>Per-seed same-round hot results</summary>
 
-| Batch | Seed | Dataset | Pure tok/s | Splice tok/s | Delta | Pure AL | Splice AL | Suffix observed |
-|---:|---:|---|---:|---:|---:|---:|---:|---:|
-| B4 | 91000 | blazedit | 726.82 | 978.11 | +34.57% | 6.236 | 10.108 | 10671 |
-| B4 | 91000 | speed_coding | 958.28 | 987.53 | +3.05% | 4.551 | 4.807 | 1251 |
-| B4 | 91000 | speed_rag | 391.30 | 453.45 | +15.88% | 2.088 | 2.751 | 1447 |
-| B4 | 191000 | blazedit | 768.09 | 963.08 | +25.39% | 6.728 | 9.950 | 10480 |
-| B4 | 191000 | speed_coding | 948.82 | 968.51 | +2.07% | 4.300 | 4.635 | 2178 |
-| B4 | 191000 | speed_rag | 400.05 | 448.94 | +12.22% | 2.130 | 2.771 | 1277 |
-| B4 | 291000 | blazedit | 771.64 | 997.94 | +29.33% | 7.027 | 10.581 | 10944 |
-| B4 | 291000 | speed_coding | 930.26 | 1039.24 | +11.71% | 4.546 | 4.896 | 2011 |
-| B4 | 291000 | speed_rag | 389.72 | 427.01 | +9.57% | 2.112 | 2.392 | 1272 |
-| B4 | 391000 | blazedit | 776.69 | 977.11 | +25.80% | 6.890 | 10.482 | 10771 |
-| B4 | 391000 | speed_coding | 936.42 | 1008.59 | +7.71% | 4.593 | 4.872 | 2091 |
-| B4 | 391000 | speed_rag | 407.15 | 461.71 | +13.40% | 2.221 | 2.863 | 1564 |
-| B8 | 91000 | blazedit | 869.37 | 1258.00 | +44.70% | 6.530 | 9.836 | 10346 |
-| B8 | 91000 | speed_coding | 1247.77 | 1222.81 | -2.00% | 4.564 | 4.725 | 2326 |
-| B8 | 91000 | speed_rag | 451.53 | 531.94 | +17.81% | 2.114 | 2.676 | 1494 |
-| B8 | 291000 | blazedit | 971.77 | 1218.54 | +25.39% | 7.039 | 10.586 | 11116 |
-| B8 | 291000 | speed_coding | 1274.67 | 1380.36 | +8.29% | 4.712 | 5.132 | 3005 |
-| B8 | 291000 | speed_rag | 497.54 | 531.20 | +6.77% | 2.141 | 2.693 | 1564 |
-| B16 | 91000 | blazedit | 915.93 | 1142.93 | +24.78% | 6.571 | 10.057 | 10493 |
-| B16 | 91000 | speed_coding | 1414.70 | 1432.33 | +1.25% | 4.582 | 4.894 | 2513 |
-| B16 | 91000 | speed_rag | 458.69 | 491.18 | +7.08% | 2.040 | 2.506 | 1443 |
-| B16 | 291000 | blazedit | 932.31 | 1200.35 | +28.75% | 6.907 | 10.958 | 11090 |
-| B16 | 291000 | speed_coding | 1400.46 | 1483.37 | +5.92% | 4.794 | 4.947 | 2369 |
-| B16 | 291000 | speed_rag | 475.10 | 514.53 | +8.30% | 2.140 | 2.613 | 1597 |
+| Batch | Seed | Dataset | N tok/s | L tok/s | S tok/s | L/N | S/L | S/N | N AL | L AL | S AL |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| B4 | 91000 | blazedit | 799.98 | 917.54 | 1075.42 | +14.69% | +17.21% | +34.43% | 6.247 | 8.114 | 10.305 |
+| B4 | 91000 | speed_coding | 1039.76 | 1056.61 | 1066.56 | +1.62% | +0.94% | +2.58% | 4.677 | 4.691 | 4.711 |
+| B4 | 91000 | speed_rag | 428.41 | 421.40 | 471.95 | -1.64% | +11.99% | +10.16% | 2.129 | 2.075 | 2.511 |
+| B4 | 191000 | blazedit | 822.45 | 932.88 | 1053.32 | +13.43% | +12.91% | +28.07% | 6.630 | 8.345 | 9.875 |
+| B4 | 191000 | speed_coding | 1028.43 | 1039.17 | 1073.56 | +1.04% | +3.31% | +4.39% | 4.406 | 4.489 | 4.713 |
+| B4 | 191000 | speed_rag | 431.43 | 432.87 | 467.15 | +0.33% | +7.92% | +8.28% | 2.122 | 2.155 | 2.597 |
+| B4 | 291000 | blazedit | 840.08 | 967.87 | 1072.10 | +15.21% | +10.77% | +27.62% | 7.084 | 8.577 | 10.589 |
+| B4 | 291000 | speed_coding | 1107.87 | 1026.61 | 1065.11 | -7.34% | +3.75% | -3.86% | 4.685 | 4.545 | 4.658 |
+| B4 | 291000 | speed_rag | 431.40 | 426.30 | 464.27 | -1.18% | +8.91% | +7.62% | 2.156 | 2.117 | 2.462 |
+| B4 | 391000 | blazedit | 840.85 | 915.67 | 1051.38 | +8.90% | +14.82% | +25.04% | 6.900 | 8.267 | 10.539 |
+| B4 | 391000 | speed_coding | 1005.53 | 1012.89 | 1106.83 | +0.73% | +9.27% | +10.07% | 4.562 | 4.577 | 5.011 |
+| B4 | 391000 | speed_rag | 436.81 | 435.39 | 468.11 | -0.32% | +7.51% | +7.16% | 2.200 | 2.156 | 2.635 |
+| B8 | 91000 | blazedit | 943.00 | 1016.08 | 1167.90 | +7.75% | +14.94% | +23.85% | 6.536 | 8.035 | 9.784 |
+| B8 | 91000 | speed_coding | 1390.52 | 1288.36 | 1389.82 | -7.35% | +7.88% | -0.05% | 4.688 | 4.579 | 4.752 |
+| B8 | 91000 | speed_rag | 492.69 | 486.80 | 529.26 | -1.20% | +8.72% | +7.42% | 2.060 | 2.037 | 2.515 |
+| B8 | 291000 | blazedit | 971.34 | 1066.59 | 1220.44 | +9.81% | +14.42% | +25.65% | 7.030 | 8.828 | 10.575 |
+| B8 | 291000 | speed_coding | 1340.11 | 1344.36 | 1399.60 | +0.32% | +4.11% | +4.44% | 4.740 | 4.665 | 4.991 |
+| B8 | 291000 | speed_rag | 494.40 | 497.15 | 530.06 | +0.56% | +6.62% | +7.21% | 2.115 | 2.107 | 2.571 |
+| B16 | 91000 | blazedit | 925.28 | 1006.36 | 1153.47 | +8.76% | +14.62% | +24.66% | 6.581 | 7.846 | 10.038 |
+| B16 | 91000 | speed_coding | 1431.52 | 1422.19 | 1447.46 | -0.65% | +1.78% | +1.11% | 4.572 | 4.578 | 4.934 |
+| B16 | 91000 | speed_rag | 458.26 | 458.34 | 473.11 | +0.02% | +3.22% | +3.24% | 2.044 | 2.028 | 2.374 |
+| B16 | 291000 | blazedit | 935.97 | 1062.28 | 1195.06 | +13.49% | +12.50% | +27.68% | 6.907 | 8.771 | 10.958 |
+| B16 | 291000 | speed_coding | 1410.33 | 1409.67 | 1438.12 | -0.05% | +2.02% | +1.97% | 4.768 | 4.801 | 4.793 |
+| B16 | 291000 | speed_rag | 473.32 | 462.52 | 525.90 | -2.28% | +13.70% | +11.11% | 2.140 | 2.099 | 2.669 |
 
 </details>
 
 ### Expanded H20 seed coverage
 
-These are historical results from an earlier implementation, not measurements of `cded72f1db`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
+These are historical results from an earlier implementation, not measurements of `7702b96c4f`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
 
 The matrix was expanded with six additional independent seed bases. Including
 the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The
@@ -264,7 +258,7 @@ and are not independent splice events.
 
 The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes are limited to carrying final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. The first warmup pass retains its corpus for the second pass, and `route_index` is not specialized by Triton. Identical-tail candidates are excluded from routing comparison feedback, PCP and trace replay are rejected explicitly, and runner shutdown releases the splice reference. Internal-error responses are excluded from corpus ingestion. The sampling probe checks the first genuinely different draft position, later accepted/rejected positions, actual verification coverage, finite logprobs, and at least ten valid logprob pairs per comparison.
 
-Shared-corpus routing statistics can affect performance across otherwise unrelated traffic. Dense history additionally requires `max_num_seqs * max_model_len * 4` bytes plus corpus and lookup scratch memory. Throughput gains remain workload-dependent, so the feature stays opt-in rather than changing default speculation behavior. These limitations and all unsupported configurations are documented in the rendered speculative-decoding guide.
+The shared corpus contains completed prompt and output tokens and is not a tenant or security boundary. Deployments with mutually untrusted users must disable splice or set `suffix_decoding_corpus_tokens=0`, or isolate them in separate engines; this change does not add cache-salt or LoRA namespaces. Corpus capacity and dense history memory are bounded by configuration, with dense history additionally requiring `max_num_seqs * max_model_len * 4` bytes plus corpus and lookup scratch memory. Shared-corpus routing statistics can affect performance across otherwise unrelated traffic. Throughput gains remain workload-dependent, so the feature stays opt-in rather than changing default speculation behavior. These limitations and all unsupported configurations are documented in the rendered speculative-decoding guide.
 
 A latest search of open, closed, and merged vLLM PRs found no existing suffix-splice implementation. Related but distinct work is disclosed here: #72115 independently bounds the standalone suffix scan grid and also adds early exit and chunked finalization. Our `_num_scan_blocks` overlaps its grid-bounding change, but not its standalone-only scope. The chunked-finalization experiment was reverted because its A/B results did not show a stable benefit. If #72115 lands first, this PR should reuse its helper and rebase the hybrid lookup on it. #71053 adds cache-salt/LoRA corpus namespaces and touches the same speculator, but solves orthogonal isolation rather than model/suffix routing. #24344 was a closed, unmerged ngram-EAGLE design with multiple drafters, whereas this change publishes one spliced linear draft. #25784 is the merged suffix-decoding foundation reused here. #9522 concerns FIM completions and is unrelated. AI assistance was used for implementation, tests, validation, and PR preparation; the human submitter must review every changed line and rerun the relevant tests before submission.
 

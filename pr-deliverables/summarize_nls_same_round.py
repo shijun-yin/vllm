@@ -1,8 +1,11 @@
 import json
+import os
 import statistics
 from pathlib import Path
 
-ROOT = Path("/root/qwen35-9b-deploy/results/pr-performance-nls")
+ROOT = Path(
+    os.environ.get("NLS_ROOT", "/root/qwen35-9b-deploy/results/pr-performance-nls")
+)
 SEEDS = {
     4: [91000, 191000, 291000, 391000],
     8: [91000, 291000],
@@ -55,6 +58,8 @@ for batch, seeds in SEEDS.items():
                 run["target_config_sha256"],
                 run["draft_config_sha256"],
                 run["dataset_manifest_sha256"],
+                run["python_version"],
+                run["dependency_manifest_sha256"],
             )
             for run in runs.values()
         }

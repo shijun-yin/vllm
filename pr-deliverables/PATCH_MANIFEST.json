@@ -1,16 +1,19 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "cded72f1db507c82741f90bec5ad25b7064fb82d",
-  "target_tree_sha": "0c39a86a23ea7d7b57e7e8c6be57562e82c3a24d",
+  "target_sha": "7702b96c4f679f7ea945f5a724afb3bdab1d5a90",
+  "target_tree_sha": "93f75ff75867c98136b93d0d55e794734f07d746",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "3de4aaedf42c527878f3222b415c3af4716bfa830124846068c94ca7b7c90364",
+  "patch_sha256": "af3e0f5b83659afb18c42bd9dba6573af07f0ff4fb1ac4ed14d41983d47ad4c5",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "synthetic_tests": "15 passed, 15 deselected in 5.56s",
+    "synthetic_tests": "15 passed, 15 deselected in 7.62s",
     "real_switch_collection": "8/30 tests collected (22 deselected)",
-    "end_to_end_tests_run": false,
-    "end_to_end_reason": "Paused by user; K15 and real-model runs require explicit go-ahead"
+    "k3_real_switch": "4 passed, 26 deselected in 946.77s",
+    "k15_real_switch": "All four configurations passed across staged sample-plan runs",
+    "performance_python": "Python 3.14.4; 24/24 N/L/S runs completed with matching manifests",
+    "performance_results": "pr-deliverables/pr-performance-nls-py314/PERFORMANCE.md",
+    "hot_splice_over_local_positive_pairs": "24/24"
   }
 }

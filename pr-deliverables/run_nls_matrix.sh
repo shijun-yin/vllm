@@ -2,7 +2,7 @@ set -euo pipefail
 export HF_HUB_OFFLINE=1
 export VLLM_WSL2_ENABLE_PIN_MEMORY=1
 ROOT=/root/qwen35-9b-deploy
-PY=$ROOT/.venv/bin/python
+PY=${PY:-$ROOT/.venv/bin/python}
 OUT=${OUT:-$ROOT/results/pr-performance-nls}
 RESUME=${RESUME:-0}
 RUN_ID=${RUN_ID:-run-$(date +%Y%m%dT%H%M%S)-$$}

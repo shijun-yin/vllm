@@ -1,0 +1,54 @@
+ruff check..........................................................................................Passed
+ruff format.........................................................................................Passed
+typos...............................................................................................Passed
+clang-format....................................................................(no files to check)Skipped
+markdownlint-cli2...............................................................(no files to check)Skipped
+Lint GitHub Actions workflow files..............................................(no files to check)Skipped
+ty..................................................................................................Passed
+check json......................................................................(no files to check)Skipped
+Check GitHub Actions use immutable references...................................(no files to check)Skipped
+reformat test/nightly-torch.txt to be in sync with test/cuda.in.................(no files to check)Skipped
+Check auto-label rules still match real files.......................................................Passed
+Check issue model label examples................................................(no files to check)Skipped
+Check agent instruction files and skills........................................(no files to check)Skipped
+- hook id: check-agent-files
+Check every Buildkite step declares an explicit key.............................(no files to check)Skipped
+Check new tests are wired into Buildkite CI.........................................................Passed
+- hook id: check-test-tethering
+- duration: 1.8s
+Lint PNG exports from excalidraw................................................(no files to check)Skipped
+Check SPDX headers..................................................................................Passed
+Check root lazy imports.............................................................................Passed
+Check for spaces in all filenames...................................................................Passed
+Update Dockerfile dependency graph..................................................................Passed
+Test non-root entrypoint wrapper................................................(no files to check)Skipped
+Check for forbidden strings.........................................................................Passed
+Validate configuration has default values and that each field has a docstring.......................Passed
+Validate docker/versions.json matches Dockerfile................................(no files to check)Skipped
+Check the CI KV connector lock matches requirements/kv_connectors.txt...........(no files to check)Skipped
+Check .dockerignore does not exclude tracked files..................................................Passed
+Check for boolean ops in with-statements............................................................Passed
+Check docstring Markdown style......................................................................Passed
+Check for hardcoded trust_remote_code=True......................................(no files to check)Skipped
+Check API server tests live under tests/entrypoints/e2e.........................(no files to check)Skipped
+Check for unused Python code (unref)................................................................Passed
+- hook id: check-dead-code
+- duration: 8.43s
+
+note: stale allowlist entry `vllm/entrypoints/speech_to_text/realtime/protocol.py:unused-class:SessionUpdate` - remove from tools/pre_commit/dead_code_allowlist.txt
+note: stale allowlist entry `vllm/usage/usage_lib.py:unused-attribute:UsageMessage.gpu_count` - remove from tools/pre_commit/dead_code_allowlist.txt
+note: stale allowlist entry `vllm/v1/fault_tolerance/engine_core_sentinel.py:unused-method:EngineCoreSentinel.scale_down` - remove from tools/pre_commit/dead_code_allowlist.txt
+note: stale allowlist entry `vllm/v1/kv_offload/tiering/base.py:unused-attribute:SecondaryTierManager._offloading_spec` - remove from tools/pre_commit/dead_code_allowlist.txt
+note: stale allowlist entry `vllm/v1/utils.py:unused-attribute:APIServerProcessManager.sock` - remove from tools/pre_commit/dead_code_allowlist.txt
+note: stale allowlist entry `vllm/v1/worker/sentinel/gpu_worker_sentinel.py:unused-method:WorkerSentinel.scale_down` - remove from tools/pre_commit/dead_code_allowlist.txt
+note: run `uvx --from unref --with regex python tools/pre_commit/check_dead_code.py --prune-allowlist` to clean up stale entries.
+
+Rust - Normalize Cargo manifests with autoinherit...............................(no files to check)Skipped
+Rust - Sort Cargo manifest sections.............................................(no files to check)Skipped
+Rust - Format code..............................................................(no files to check)Skipped
+Suggestion..........................................................................................Passed
+- hook id: suggestion
+- duration: 0s
+
+To bypass all the pre-commit hooks, add --no-verify to git commit. To skip a specific hook, prefix the commit command with SKIP=<hook-id>.
+

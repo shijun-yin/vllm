@@ -884,7 +884,7 @@ index 8113a0b2cb..9f371a6778 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..ca337a8908 100644
+index 7cbe482761..a96eb9588b 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,50 +1,60 @@
@@ -963,7 +963,7 @@ index 7cbe482761..ca337a8908 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +72,866 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +72,878 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -1647,6 +1647,7 @@ index 7cbe482761..ca337a8908 100644
 +    temperature,
 +    top_k,
 +    enforce_eager,
++    prompt,
 +):
 +    monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
 +    monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
@@ -1704,8 +1705,7 @@ index 7cbe482761..ca337a8908 100644
 +            if mode == "splice":
 +                runner.llm.collective_rpc("enable_splice_trace")
 +            outputs = runner.get_llm().chat(
-+                [[{"role": "user", "content": "Name a random European capital."}]]
-+                * num_samples,
++                [[{"role": "user", "content": prompt}]] * num_samples,
 +                params,
 +                use_tqdm=False,
 +                chat_template_kwargs={"enable_thinking": False},
@@ -1730,6 +1730,7 @@ index 7cbe482761..ca337a8908 100644
 +        temperature=temperature,
 +        top_k=top_k,
 +        enforce_eager=enforce_eager,
++        prompt=prompt,
 +    )
 +    print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 +
@@ -1771,6 +1772,7 @@ index 7cbe482761..ca337a8908 100644
 +        temperature=1.0,
 +        top_k=3,
 +        enforce_eager=True,
++        prompt="Name a random European capital.",
 +    )
 +
 +
@@ -1786,11 +1788,21 @@ index 7cbe482761..ca337a8908 100644
 +        num_speculative_tokens=15,
 +        min_match_length=4,
 +        max_tree_depth=24,
-+        num_samples=500,
++        num_samples=(
++            2000
++            if batch_invariant and not async_scheduling
++            else 1000
++            if batch_invariant
++            else 500
++        ),
 +        max_tokens=32,
 +        temperature=0.8,
 +        top_k=-1,
 +        enforce_eager=False,
++        prompt=(
++            "Repeat this passage exactly, then name a random European capital.\n\n"
++            + "The quick brown fox jumps over the lazy dog.\n" * 3
++        ),
 +    )
 +
 +
