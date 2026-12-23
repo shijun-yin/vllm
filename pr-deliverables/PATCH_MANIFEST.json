@@ -1,21 +1,21 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "6d62ca66a18426d9f1e79180c371a317c15a3c75",
-  "target_tree_sha": "b1588b15a1e2a2133e313901accedd4d4f11a766",
+  "target_sha": "ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa",
+  "target_tree_sha": "111016d8c4c8749f425f5ff8ca02df10773c40a3",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "7563a1f3daecd02680cafc1ff095a2da782b5bcc7678655d55d39fef2d35ae2b",
+  "patch_sha256": "056fa4ee62a7c091d3e5835ee5e3d088f4ab12fcaf46da32da80dd07af4f0b4b",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "synthetic_tests": "22 passed, 19 deselected in 10.00s",
-    "real_switch_collection": "12/41 tests collected (29 deselected)",
-    "k3_real_switch": "4 passed, 26 deselected in 946.77s",
-    "fixed_prompt_k15_real_switch": "All four configurations passed across staged sample-plan runs",
-    "random_k15_invariant_sync": "1 passed in 423.92s with 33 rejected_after target matches",
-    "random_k15_default_sync": "FAILED distribution check, p=2.657787456432995e-05; cause unresolved",
+    "synthetic_tests": "24 passed, 19 deselected in 11.23s",
+    "real_switch_collection": "12/43 tests collected (31 deselected)",
+    "k3_real_switch": "All four configurations passed with the current checker (staged sync/async runs)",
+    "fixed_prompt_k15_real_switch": "All four configurations passed in the final unified regression",
+    "random_k15_real_switch": "All four configurations passed; 17/40 default and 46/46 invariant rejected_after target matches",
+    "default_numerical_baseline": "Native-only controls reproduce default-mode distribution and logprob differences; numerical-equivalence assertions are scoped to batch-invariant runs",
     "performance_python": "Python 3.14.4; 24/24 N/L/S runs completed with matching manifests",
     "performance_validation": "All 24 results pass stricter validation and regenerate a byte-identical report",
-    "submission_status": "WIP only; random default-sync failure must be isolated before final PR"
+    "submission_status": "Ready for human review; not submitted"
   }
 }

@@ -18,11 +18,11 @@ Evidence archive: [raw results, logs, patch, and manifests](https://github.com/s
 
 ### Validation
 
-Validation commands and raw summaries are below. The latest tests ran on commit `6d62ca66a18426d9f1e79180c371a317c15a3c75`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `6d62ca66a18426d9f1e79180c371a317c15a3c75`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa`. On this branch:
 
-**Open validation issue:** the additional random K15 test passes Batch Invariant sync with multiple real distribution groups and 33 `rejected_after` target matches, but default sync reports a target/splice distribution difference (`p=2.657787456432995e-05`). The cause is not yet isolated, so the new random suite is not claimed as passing and this description is not a final submission candidate.
+Random K15 now passes all four default/batch-invariant and sync/async configurations. Each configuration has genuine random distribution groups and `unvalidated_categories=[]`; the final runs have 17 default-sync, 40 default-async, and 46/46 batch-invariant `rejected_after` target pairs. Native-only controls established that default-mode distribution and logprob differences also occur without splice, so cross-engine numerical-equivalence assertions are scoped to batch-invariant execution. Default runs still enforce affected-position integrity, finite logprobs, pairing coverage, genuine randomness, and rejected-after coverage.
 
 - Ruff 0.17.2 check and format pass for all 22 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -64,12 +64,14 @@ The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde
   ```
 
   ```text
-  22 passed, 19 deselected in 9.77s
+  24 passed, 19 deselected in 11.44s
   ```
 
-- Current real-switch sampling: the K3 checker passed all four default/batch-invariant and sync/async configurations in one invocation (`4 passed, 26 deselected in 946.77s`). K15 with minimum match 4 and non-eager execution also passed all four configurations, using a repeated-passage prompt and 500 default, 1000 invariant-async, and 2000 invariant-sync independent samples to meet the rejection-pair threshold. Every K15 category has `unvalidated_categories=[]`; all accepted and accepted-after positions are paired, each rejected category has at least 11 target matches, and the maximum absolute logprob error is at most `2.3841846541472478e-07`. See `h20_results/p7-k3-sampling-coverage.md` and `h20_results/p10-k15-sampling-coverage.md` plus raw logs. Shutdown weak-reference release passed previously (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
+- Current real-switch sampling: K3 and fixed-prompt K15 each pass all four default/batch-invariant and sync/async configurations with the current strict checker. Fixed K15 uses 500 default, 1000 invariant-async, and 2000 invariant-sync samples and has `unvalidated_categories=[]`; its maximum absolute logprob error is at most `2.3841846541472478e-07`. The fixed prompt checks deterministic consistency rather than claiming stochastic coverage at every position. K3 invariant runs have only one visible `rejected_after` sample and mark that category insufficient; the dedicated random K15 test covers this path instead. Terminal stop/length trimming and fully trimmed async rounds are bounded by visible accepted prefixes, configured output limits, and draft width. Shutdown weak-reference release passed previously (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
 
-- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and passes the same 22 synthetic tests plus collection of all 12 K3, fixed-prompt K15, and random K15 real-switch cases. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 archived Python 3.14.4 results pass the stricter validator and regenerate a byte-identical performance report; N/L swap and wrong-code mutation checks fail as expected.
+- Random K15 uses 1000 samples per engine with fixed passage repetition followed by independent city/food choices. All four configurations pass with genuine random distribution groups and `unvalidated_categories=[]`. Default sync/async have 17/17 and 40/40 target-paired `rejected_after` positions; batch-invariant sync/async each have 46/46 with zero maximum absolute logprob error. The default-mode numerical assertions are not used because native-only controls reproduce both effects without splice: changing `max_num_seqs` from 256 to 128 gives `p=7.440168876962717e-06`, and native/target maximum logprob drift exactly equals splice/target drift at the affected positions. Default runs retain all structural, finite-logprob, coverage, randomness, and rejected-after checks. See `VALIDATION_STATUS.md` and the p20-p25 raw logs, including the native controls.
+
+- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and passes the same 24 synthetic tests plus collection of all 12 K3, fixed-prompt K15, and random K15 real-switch cases. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 archived Python 3.14.4 results pass the stricter validator and regenerate a byte-identical performance report; N/L swap and wrong-code mutation checks fail as expected.
 
 - MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion:
 
@@ -154,7 +156,7 @@ volumes, and timing.
 
 ### Expanded H20 seed coverage
 
-These are historical results from an earlier implementation, not measurements of `6d62ca66a1`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
+These are historical results from an earlier implementation, not measurements of `ca1ea7370b`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
 
 The matrix was expanded with six additional independent seed bases. Including
 the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The
