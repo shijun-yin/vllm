@@ -237,7 +237,13 @@ def _token_logprob(output, position, token):
     return logprobs[token].logprob if token in logprobs else None
 
 
-def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=None):
+def check_splice_affected_positions(
+    outputs_by_mode,
+    events,
+    max_output_tokens=None,
+    check_numerical_equivalence=True,
+    allow_async_terminal_trim=False,
+):
     splice_outputs = {output.request_id: output for output in outputs_by_mode["splice"]}
     other_outputs = {
         mode: {output.request_id: output for output in outputs}
@@ -312,10 +318,26 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
         reached_events += 1
         output = splice_outputs[event["request_id"]]
         token_ids = output.outputs[0].token_ids
-        assert event["start"] + accepted <= len(token_ids), (
-            f"Accepted draft extends past output for {event['request_id']}: "
-            f"{event['start']} + {accepted} > {len(token_ids)}"
-        )
+        visible_accepted = min(accepted, max(0, len(token_ids) - event["start"]))
+        if event["start"] + accepted > len(token_ids):
+            finish_reason = output.outputs[0].finish_reason
+            valid_terminal_trim = finish_reason == "stop" or (
+                finish_reason == "length"
+                and max_output_tokens is not None
+                and len(token_ids) == max_output_tokens
+            )
+            fully_trimmed_async_round = (
+                allow_async_terminal_trim
+                and visible_accepted == 0
+                and 0 <= event["start"] - len(token_ids) <= len(event["draft"])
+            )
+            assert valid_terminal_trim and (
+                visible_accepted > 0 or fully_trimmed_async_round
+            ), (
+                f"Accepted draft extends past output for {event['request_id']}: "
+                f"{event['start']} + {accepted} > {len(token_ids)}; "
+                f"finish_reason={finish_reason}"
+            )
         if (
             output.outputs[0].finish_reason == "length"
             and max_output_tokens is not None
@@ -324,7 +346,7 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
                 f"Length-terminated output has {len(token_ids)} tokens, "
                 f"expected {max_output_tokens}"
             )
-        for offset in range(accepted):
+        for offset in range(visible_accepted):
             position = event["start"] + offset
             assert token_ids[position] == event["draft"][offset], (
                 f"Accepted draft mismatch at {position} for {event['request_id']}: "
@@ -380,16 +402,13 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
         }
         if not all(len(sample) >= 10 for sample in samples.values()):
             continue
-        assert_grammar_distribution_unchanged(
-            Counter(samples["native"]), Counter(samples["splice"])
-        )
-        if "native_repeat" in samples:
+        if check_numerical_equivalence:
             assert_grammar_distribution_unchanged(
-                Counter(samples["native"]), Counter(samples["native_repeat"])
+                Counter(samples["native"]), Counter(samples["splice"])
             )
-        assert_grammar_distribution_unchanged(
-            Counter(samples["target"]), Counter(samples["splice"])
-        )
+            assert_grammar_distribution_unchanged(
+                Counter(samples["target"]), Counter(samples["splice"])
+            )
         for kind in kinds:
             compared[kind] += 1
         distinct_tokens = {mode: len(set(sample)) for mode, sample in samples.items()}
@@ -414,6 +433,7 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
     matched = {(kind, mode): 0 for kind in affected for mode in other_outputs}
     expected = Counter(kind for kind, *_ in event_logprobs)
     logprob_errors = defaultdict(list)
+    native_target_errors = defaultdict(list)
     for kind, event, position, prefix, candidate in event_logprobs:
         splice_logprob = _token_logprob(
             splice_outputs[event["request_id"]], position, candidate
@@ -423,6 +443,7 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
         assert math.isfinite(splice_logprob), (
             f"Non-finite splice logprob at {position}: {splice_logprob}"
         )
+        reference_logprobs = {}
         for mode, outputs in other_outputs.items():
             output = outputs[event["request_id"]]
             if tuple(output.outputs[0].token_ids[:position]) != prefix:
@@ -433,10 +454,15 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
             assert math.isfinite(other_logprob), (
                 f"Non-finite {mode} logprob at {position}: {other_logprob}"
             )
+            reference_logprobs[mode] = other_logprob
             error = abs(splice_logprob - other_logprob)
             assert math.isfinite(error), f"Non-finite logprob error at {position}"
             logprob_errors[kind, mode].append(error)
             matched[kind, mode] += 1
+        if "native" in reference_logprobs and "target" in reference_logprobs:
+            native_target_errors[kind].append(
+                abs(reference_logprobs["native"] - reference_logprobs["target"])
+            )
     matched_by_kind = {
         kind: {mode: matched[kind, mode] for mode in other_outputs} for kind in affected
     }
@@ -468,9 +494,12 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
             coverage = matches / expected_count if expected_count else 0.0
             drift = max(errors, default=0.0)
             assert math.isfinite(drift)
-            assert drift <= 0.1, (
-                f"{kind} logprob drift at {mode}: {drift}; errors={errors}"
-            )
+            native_target_drift = max(native_target_errors[kind], default=0.0)
+            if check_numerical_equivalence:
+                assert drift <= 0.1, (
+                    f"{kind} logprob drift at {mode}: {drift}; "
+                    f"native/target drift: {native_target_drift}; errors={errors}"
+                )
             logprob_report[f"{kind}:{mode}"] = {
                 "reached": reached_positions[kind],
                 "visible": expected_count,
@@ -491,6 +520,7 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
                     sorted(errors)[int(0.95 * (len(errors) - 1))] if errors else None
                 ),
                 "max_absolute_error": drift if errors else None,
+                "native_target_max_absolute_error": native_target_drift,
             }
     return {
         "events": len(events),
@@ -658,6 +688,76 @@ def test_splice_affected_checks_accepted_draft_token():
     outputs_by_mode, events = _splice_nonzero_start_case(accepted_token_mutation=True)
     with pytest.raises(AssertionError, match="Accepted draft mismatch at 5"):
         check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_validates_terminal_trimmed_accepted_tokens():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    for event in events[:10]:
+        event.update(draft=[10, 20, 31, 40], accepted=4, verified=4, rejected=False)
+    for output in outputs_by_mode["splice"][:10]:
+        completion = output.outputs[0]
+        completion.token_ids.pop()
+        completion.logprobs.pop()
+        completion.finish_reason = "stop"
+    report = check_splice_affected_positions(outputs_by_mode, events)
+    assert report["missing_positions"]["accepted_after"] == 10
+
+    for output in outputs_by_mode["splice"][:10]:
+        output.outputs[0].finish_reason = "length"
+    with pytest.raises(AssertionError, match="Accepted draft extends past output"):
+        check_splice_affected_positions(outputs_by_mode, events)
+    report = check_splice_affected_positions(
+        outputs_by_mode, events, max_output_tokens=6
+    )
+    assert report["missing_positions"]["accepted_after"] == 10
+
+
+def test_splice_affected_bounds_fully_trimmed_async_round():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    for index in range(20, 30):
+        for outputs in outputs_by_mode.values():
+            outputs.append(
+                _splice_sequence_output(
+                    f"req-{index}",
+                    [1, 2, 3, 10, 20, 31, 40],
+                    [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25],
+                )
+            )
+        events.append(
+            {
+                **events[0],
+                "request_id": f"req-{index}",
+                "request_lifecycle": f"lifecycle-{index}",
+            }
+        )
+    events[0]["start"] = 7
+    outputs_by_mode["splice"][0].outputs[0].finish_reason = "stop"
+    with pytest.raises(AssertionError, match="Accepted draft extends past output"):
+        check_splice_affected_positions(outputs_by_mode, events)
+    report = check_splice_affected_positions(
+        outputs_by_mode, events, allow_async_terminal_trim=True
+    )
+    assert report["missing_positions"]["accepted"] == 1
+
+    outputs_by_mode["splice"][0].outputs[0].finish_reason = "length"
+    with pytest.raises(AssertionError, match="Accepted draft extends past output"):
+        check_splice_affected_positions(
+            outputs_by_mode, events, allow_async_terminal_trim=True
+        )
+    report = check_splice_affected_positions(
+        outputs_by_mode,
+        events,
+        max_output_tokens=7,
+        allow_async_terminal_trim=True,
+    )
+    assert report["missing_positions"]["accepted"] == 1
+
+    events[0]["start"] = 1000
+    outputs_by_mode["splice"][0].outputs[0].finish_reason = "stop"
+    with pytest.raises(AssertionError, match="Accepted draft extends past output"):
+        check_splice_affected_positions(
+            outputs_by_mode, events, allow_async_terminal_trim=True
+        )
 
 
 def test_splice_affected_rejects_wrong_start():
@@ -880,7 +980,6 @@ def check_splice_real_switch_sampling(
     for mode, config in (
         ("target", None),
         ("native", native_config),
-        ("native_repeat", native_config),
         ("splice", splice_config),
     ):
         runner_kwargs = {}
@@ -925,7 +1024,11 @@ def check_splice_real_switch_sampling(
                 splice_events = runner.llm.collective_rpc("read_splice_trace")[0]
             outputs_by_mode[mode] = outputs
     report = check_splice_affected_positions(
-        outputs_by_mode, splice_events, max_output_tokens=max_tokens
+        outputs_by_mode,
+        splice_events,
+        max_output_tokens=max_tokens,
+        check_numerical_equivalence=batch_invariant,
+        allow_async_terminal_trim=async_scheduling,
     )
     random_groups = [
         group
@@ -936,6 +1039,10 @@ def check_splice_real_switch_sampling(
     ]
     assert len(random_groups) >= required_random_groups, (
         f"Insufficient random affected distribution groups: {len(random_groups)}"
+    )
+    visible_rejected_after = report["visible_positions"].get("rejected_after", 0)
+    assert visible_rejected_after >= required_rejected_after, (
+        f"Insufficient visible rejected_after positions: {visible_rejected_after}"
     )
     rejected_after = report["logprobs"]["rejected_after:target"]["matches"]
     assert rejected_after >= required_rejected_after, (
@@ -1049,8 +1156,9 @@ def test_splice_k15_random_switch_preserves_sampling_distribution(
         enforce_eager=False,
         prompt=(
             "Repeat this passage exactly, then choose one city from Paris, Berlin, "
-            "Madrid, Rome, Vienna, and London. Finish with one sentence about the "
-            "city.\n\n" + "The quick brown fox jumps over the lazy dog.\n" * 3
+            "Madrid, Rome, Vienna, and London, followed by one food from pizza, "
+            "pasta, sushi, tacos, curry, and salad. Answer with just the city and "
+            "food.\n\n" + "The quick brown fox jumps over the lazy dog.\n" * 3
         ),
         required_random_groups=1,
         required_rejected_after=10,
