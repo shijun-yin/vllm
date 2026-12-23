@@ -256,6 +256,10 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
     missing_positions = Counter()
     missing_outputs = []
     event_keys = set()
+    lifecycle_outputs = {}
+    output_lifecycles = {}
+    latest_rounds = {}
+    latest_positions = {}
     for event in events:
         for field in (
             "request_lifecycle",
@@ -280,6 +284,17 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
         assert event["rejected"] == (accepted < verified)
         assert event["native_draft"][:draft_offset] == event["draft"][:draft_offset]
         assert event["native_draft"][draft_offset] != event["draft"][draft_offset]
+        lifecycle = event["request_lifecycle"]
+        request_id = event["request_id"]
+        assert lifecycle_outputs.setdefault(lifecycle, request_id) == request_id
+        assert output_lifecycles.setdefault(request_id, lifecycle) == lifecycle
+        assert event["start"] >= 0
+        assert event["proposal_seq"] > latest_rounds.get(lifecycle, -1)
+        if lifecycle in latest_positions:
+            previous_start, previous_accepted = latest_positions[lifecycle]
+            assert event["start"] >= previous_start + previous_accepted + 1
+        latest_rounds[lifecycle] = event["proposal_seq"]
+        latest_positions[lifecycle] = event["start"], accepted
         if verified <= draft_offset or accepted < draft_offset:
             continue
         positions = []
@@ -297,6 +312,24 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
         reached_events += 1
         output = splice_outputs[event["request_id"]]
         token_ids = output.outputs[0].token_ids
+        assert event["start"] + accepted <= len(token_ids), (
+            f"Accepted draft extends past output for {event['request_id']}: "
+            f"{event['start']} + {accepted} > {len(token_ids)}"
+        )
+        if (
+            output.outputs[0].finish_reason == "length"
+            and max_output_tokens is not None
+        ):
+            assert len(token_ids) == max_output_tokens, (
+                f"Length-terminated output has {len(token_ids)} tokens, "
+                f"expected {max_output_tokens}"
+            )
+        for offset in range(accepted):
+            position = event["start"] + offset
+            assert token_ids[position] == event["draft"][offset], (
+                f"Accepted draft mismatch at {position} for {event['request_id']}: "
+                f"{token_ids[position]} != {event['draft'][offset]}"
+            )
         for kind, draft_offset in positions:
             position = event["start"] + draft_offset
             reached_positions[kind] += 1
@@ -329,11 +362,6 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
                     f"finish_reason={finish_reason}"
                 )
                 continue
-            if kind in ("accepted", "accepted_after"):
-                assert token_ids[position] == event["draft"][draft_offset], (
-                    f"Accepted draft mismatch at {position}: "
-                    f"{token_ids[position]} != {event['draft'][draft_offset]}"
-                )
             prefix = tuple(token_ids[:position])
             affected[kind].add((position, prefix))
             sampled_token = token_ids[position]
@@ -353,23 +381,30 @@ def check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=N
         if not all(len(sample) >= 10 for sample in samples.values()):
             continue
         assert_grammar_distribution_unchanged(
-            Counter(samples["target"]), Counter(samples["splice"])
-        )
-        assert_grammar_distribution_unchanged(
             Counter(samples["native"]), Counter(samples["splice"])
         )
         if "native_repeat" in samples:
             assert_grammar_distribution_unchanged(
                 Counter(samples["native"]), Counter(samples["native_repeat"])
             )
+        assert_grammar_distribution_unchanged(
+            Counter(samples["target"]), Counter(samples["splice"])
+        )
         for kind in kinds:
             compared[kind] += 1
+        distinct_tokens = {mode: len(set(sample)) for mode, sample in samples.items()}
+        degrees_of_freedom = len(set().union(*map(set, samples.values()))) - 1
         distribution_groups.append(
             {
                 "kinds": sorted(kinds),
                 "position": position,
                 "prefix": list(prefix),
                 "samples": {mode: len(sample) for mode, sample in samples.items()},
+                "distinct_tokens": distinct_tokens,
+                "degrees_of_freedom": degrees_of_freedom,
+                "check_type": (
+                    "distribution" if degrees_of_freedom > 0 else "deterministic"
+                ),
             }
         )
     assert compared["accepted"] and compared["rejected"], (
@@ -477,7 +512,7 @@ def _splice_sequence_output(request_id, tokens, logprobs):
     completion = CompletionOutput(
         index=0,
         text="",
-        token_ids=tokens,
+        token_ids=list(tokens),
         cumulative_logprob=sum(logprobs),
         logprobs=[
             {token: Logprob(logprob)}
@@ -528,7 +563,7 @@ def _splice_probe_events(start):
 
 
 def _splice_nonzero_start_case(logprob_position=None, accepted_token_mutation=False):
-    base_tokens = [1, 2, 3, 10, 21, 31, 40]
+    base_tokens = [1, 2, 3, 10, 20, 31, 40]
     base_logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25]
     splice_tokens = list(base_tokens)
     splice_tokens[5] = 31
@@ -590,7 +625,7 @@ def test_splice_affected_distinguishes_output_finish_from_missing_output():
     outputs_by_mode["splice"].append(
         _splice_sequence_output(
             "req-extra",
-            [1, 2, 3, 10, 21, 31, 40],
+            [1, 2, 3, 4, 5, 10, 20],
             [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25],
         )
     )
@@ -599,11 +634,14 @@ def test_splice_affected_distinguishes_output_finish_from_missing_output():
             **events[0],
             "request_id": "req-extra",
             "request_lifecycle": "lifecycle-extra",
-            "start": 8,
+            "start": 5,
+            "accepted": 2,
+            "verified": 3,
+            "rejected": True,
         }
     )
     outputs_by_mode["splice"][-1].outputs[0].finish_reason = "abort"
-    with pytest.raises(AssertionError, match="Missing output at 10"):
+    with pytest.raises(AssertionError, match="Missing output at 7"):
         check_splice_affected_positions(outputs_by_mode, events)
 
     for finish_reason in ("length", "stop"):
@@ -625,7 +663,7 @@ def test_splice_affected_checks_accepted_draft_token():
 def test_splice_affected_rejects_wrong_start():
     outputs_by_mode, events = _splice_nonzero_start_case()
     events[0]["start"] -= 1
-    with pytest.raises(AssertionError, match="Accepted draft mismatch at 4"):
+    with pytest.raises(AssertionError, match="Accepted draft mismatch at 2"):
         check_splice_affected_positions(outputs_by_mode, events)
 
 
@@ -672,7 +710,10 @@ def test_splice_affected_covers_later_accept_and_reject():
             verified=4,
             rejected=True,
         )
-    events.append({**events[0], "proposal_seq": 1})
+    for outputs in outputs_by_mode.values():
+        for output in outputs[:10]:
+            output.outputs[0].token_ids[4] = 21
+            output.outputs[0].logprobs[4] = {21: Logprob(-0.15)}
     report = check_splice_affected_positions(outputs_by_mode, events)
     assert {group["position"] for group in report["distribution_groups"]} == {
         4,
@@ -682,7 +723,7 @@ def test_splice_affected_covers_later_accept_and_reject():
     assert report["logprobs"]["accepted_after:target"]["coverage"] == 1.0
     assert report["logprobs"]["rejected_after:target"]["coverage"] == 1.0
     assert report["unvalidated_categories"] == []
-    assert report["unique_rounds"] == 21
+    assert report["unique_rounds"] == 20
 
 
 def test_splice_affected_rejects_later_accepted_token_mutation():
@@ -695,12 +736,14 @@ def test_splice_affected_rejects_later_accepted_token_mutation():
             verified=3,
             rejected=False,
         )
+    for output in outputs_by_mode["splice"][:10]:
+        output.outputs[0].token_ids[4] = 21
     with pytest.raises(AssertionError, match="Accepted draft mismatch at 5"):
         check_splice_affected_positions(outputs_by_mode, events)
 
 
 def test_splice_affected_rejects_low_pair_ratio():
-    tokens = [1, 2, 3, 10, 21, 31, 40]
+    tokens = [1, 2, 3, 10, 20, 31, 40]
     logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25]
     outputs_by_mode = {}
     for mode in ("target", "native", "splice"):
@@ -738,6 +781,63 @@ def test_splice_affected_rejects_conflicting_event():
         check_splice_affected_positions(outputs_by_mode, events)
 
 
+@pytest.mark.parametrize(
+    ("start", "finish_reason"),
+    [(-1, "stop"), (1000, "stop"), (1000, "length")],
+)
+def test_splice_affected_rejects_invalid_output_ranges(start, finish_reason):
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    events[0]["start"] = start
+    outputs_by_mode["splice"][0].outputs[0].finish_reason = finish_reason
+    with pytest.raises(AssertionError):
+        check_splice_affected_positions(outputs_by_mode, events, max_output_tokens=7)
+
+
+def test_splice_affected_rejects_wrong_rejection_start():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    events[0].update(start=2, accepted=2, verified=3, rejected=True)
+    with pytest.raises(AssertionError, match="Accepted draft mismatch at 2"):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_rejects_output_lifecycle_conflict():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    for event in events:
+        event["request_id"] = "req-0"
+    with pytest.raises(AssertionError):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_rejects_repeated_position_in_new_round():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    events.append({**events[0], "proposal_seq": 1})
+    with pytest.raises(AssertionError):
+        check_splice_affected_positions(outputs_by_mode, events)
+
+
+def test_splice_affected_allows_valid_multiple_rounds():
+    outputs_by_mode, events = _splice_nonzero_start_case()
+    for outputs in outputs_by_mode.values():
+        for output in outputs:
+            completion = output.outputs[0]
+            for token, logprob in ((10, -0.3), (20, -0.35), (31, -0.4), (40, -0.45)):
+                completion.token_ids.append(token)
+                completion.logprobs.append({token: Logprob(logprob)})
+    events.append(
+        {
+            **events[0],
+            "start": 7,
+            "proposal_seq": 1,
+            "accepted": 2,
+            "verified": 3,
+            "rejected": True,
+        }
+    )
+    report = check_splice_affected_positions(outputs_by_mode, events)
+    assert report["unique_requests"] == 20
+    assert report["unique_rounds"] == 21
+
+
 def check_splice_real_switch_sampling(
     async_scheduling,
     batch_invariant,
@@ -753,6 +853,8 @@ def check_splice_real_switch_sampling(
     top_k,
     enforce_eager,
     prompt,
+    required_random_groups=0,
+    required_rejected_after=0,
 ):
     monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
     monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
@@ -825,6 +927,20 @@ def check_splice_real_switch_sampling(
     report = check_splice_affected_positions(
         outputs_by_mode, splice_events, max_output_tokens=max_tokens
     )
+    random_groups = [
+        group
+        for group in report["distribution_groups"]
+        if group["degrees_of_freedom"] > 0
+        and group["distinct_tokens"]["target"] > 1
+        and group["distinct_tokens"]["splice"] > 1
+    ]
+    assert len(random_groups) >= required_random_groups, (
+        f"Insufficient random affected distribution groups: {len(random_groups)}"
+    )
+    rejected_after = report["logprobs"]["rejected_after:target"]["matches"]
+    assert rejected_after >= required_rejected_after, (
+        f"Insufficient rejected_after target matches: {rejected_after}"
+    )
     report.update(
         batch_invariant=envs.VLLM_BATCH_INVARIANT,
         num_speculative_tokens=num_speculative_tokens,
@@ -836,6 +952,9 @@ def check_splice_real_switch_sampling(
         top_k=top_k,
         enforce_eager=enforce_eager,
         prompt=prompt,
+        async_scheduling=async_scheduling,
+        required_random_groups=required_random_groups,
+        required_rejected_after=required_rejected_after,
     )
     print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 
@@ -908,6 +1027,33 @@ def test_splice_k15_real_switch_preserves_sampling_distribution(
             "Repeat this passage exactly, then name a random European capital.\n\n"
             + "The quick brown fox jumps over the lazy dog.\n" * 3
         ),
+    )
+
+
+@_splice_real_switch_params
+def test_splice_k15_random_switch_preserves_sampling_distribution(
+    async_scheduling, batch_invariant, vllm_runner, monkeypatch: pytest.MonkeyPatch
+):
+    check_splice_real_switch_sampling(
+        async_scheduling,
+        batch_invariant,
+        vllm_runner,
+        monkeypatch,
+        num_speculative_tokens=15,
+        min_match_length=4,
+        max_tree_depth=24,
+        num_samples=1000,
+        max_tokens=48,
+        temperature=0.8,
+        top_k=-1,
+        enforce_eager=False,
+        prompt=(
+            "Repeat this passage exactly, then choose one city from Paris, Berlin, "
+            "Madrid, Rome, Vienna, and London. Finish with one sentence about the "
+            "city.\n\n" + "The quick brown fox jumps over the lazy dog.\n" * 3
+        ),
+        required_random_groups=1,
+        required_rejected_after=10,
     )
 
 
