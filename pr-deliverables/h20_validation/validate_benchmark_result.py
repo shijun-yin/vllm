@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 
 REQUIRED_METADATA = (
@@ -60,6 +61,19 @@ def validate_payload(payload, expected=None):
         assert payload.get(key) == value, (
             f"Result manifest mismatch for {key}: {payload.get(key)!r} != {value!r}"
         )
+    spec = payload["speculative_config"]
+    if payload["mode"] == "no_spec":
+        assert spec is None
+    else:
+        assert isinstance(spec, dict)
+        assert spec["num_speculative_tokens"] == payload["num_speculative_tokens"]
+        assert spec["suffix_decoding_corpus_tokens"] == payload["corpus_tokens"]
+        if payload["mode"] == "splice":
+            assert spec.get("suffix_hybrid_mode") == "splice"
+        else:
+            assert "suffix_hybrid_mode" not in spec
+        if payload["family"] == "dflash":
+            assert spec["model"] == payload["draft_model"]
     results = payload["results"]
     assert len(results) == payload["dataset_count"] > 0
     for dataset, result in results.items():
@@ -76,8 +90,33 @@ def validate_payload(payload, expected=None):
         for wave in result["waves"]:
             assert wave["seconds"] > 0, dataset
             assert wave["output_tokens"] > 0, dataset
+            assert len(wave["token_counts"]) == payload["num_prompts"], dataset
             assert sum(wave["token_counts"]) == wave["output_tokens"], dataset
             assert len(wave["token_hashes"]) == payload["num_prompts"], dataset
+            assert sum(wave["finish_reasons"].values()) == payload["num_prompts"], (
+                dataset
+            )
+            if payload["mode"] != "no_spec":
+                metrics = wave["spec_metrics"]
+                drafts = metrics["vllm:spec_decode_num_drafts"]
+                draft_tokens = metrics["vllm:spec_decode_num_draft_tokens"]
+                accepted = metrics["vllm:spec_decode_num_accepted_tokens"]
+                assert drafts >= 0 and draft_tokens >= 0, dataset
+                assert 0 <= accepted <= draft_tokens, dataset
+                if drafts:
+                    assert math.isclose(
+                        accepted / drafts,
+                        wave["accepted_per_draft"],
+                        rel_tol=1e-9,
+                        abs_tol=1e-9,
+                    ), dataset
+                if draft_tokens:
+                    assert math.isclose(
+                        accepted / draft_tokens,
+                        wave["draft_token_acceptance"],
+                        rel_tol=1e-9,
+                        abs_tol=1e-9,
+                    ), dataset
         if payload["mode"] == "splice":
             stats = result["hybrid_stats"]
             for key in (

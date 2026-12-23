@@ -1,19 +1,21 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "7702b96c4f679f7ea945f5a724afb3bdab1d5a90",
-  "target_tree_sha": "93f75ff75867c98136b93d0d55e794734f07d746",
+  "target_sha": "6d62ca66a18426d9f1e79180c371a317c15a3c75",
+  "target_tree_sha": "b1588b15a1e2a2133e313901accedd4d4f11a766",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "af3e0f5b83659afb18c42bd9dba6573af07f0ff4fb1ac4ed14d41983d47ad4c5",
+  "patch_sha256": "7563a1f3daecd02680cafc1ff095a2da782b5bcc7678655d55d39fef2d35ae2b",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "synthetic_tests": "15 passed, 15 deselected in 7.62s",
-    "real_switch_collection": "8/30 tests collected (22 deselected)",
+    "synthetic_tests": "22 passed, 19 deselected in 10.00s",
+    "real_switch_collection": "12/41 tests collected (29 deselected)",
     "k3_real_switch": "4 passed, 26 deselected in 946.77s",
-    "k15_real_switch": "All four configurations passed across staged sample-plan runs",
+    "fixed_prompt_k15_real_switch": "All four configurations passed across staged sample-plan runs",
+    "random_k15_invariant_sync": "1 passed in 423.92s with 33 rejected_after target matches",
+    "random_k15_default_sync": "FAILED distribution check, p=2.657787456432995e-05; cause unresolved",
     "performance_python": "Python 3.14.4; 24/24 N/L/S runs completed with matching manifests",
-    "performance_results": "pr-deliverables/pr-performance-nls-py314/PERFORMANCE.md",
-    "hot_splice_over_local_positive_pairs": "24/24"
+    "performance_validation": "All 24 results pass stricter validation and regenerate a byte-identical report",
+    "submission_status": "WIP only; random default-sync failure must be isolated before final PR"
   }
 }

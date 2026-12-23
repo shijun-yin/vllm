@@ -3,6 +3,12 @@ import os
 import statistics
 from pathlib import Path
 
+from h20_validation.validate_benchmark_result import validate_payload
+
+EXPECTED_CODE_SHA = os.environ.get(
+    "NLS_CODE_SHA", "7702b96c4f679f7ea945f5a724afb3bdab1d5a90"
+)
+EXPECTED_RUN_ID = os.environ.get("NLS_RUN_ID", "nls-py314-7702")
 ROOT = Path(
     os.environ.get("NLS_ROOT", "/root/qwen35-9b-deploy/results/pr-performance-nls")
 )
@@ -17,11 +23,22 @@ MODES = ["n", "l", "s"]
 def load(batch, seed, mode):
     path = ROOT / f"b{batch}_s{seed}_{mode}.json"
     payload = json.loads(path.read_text())
-    assert payload["complete"] is True
+    validate_payload(payload)
+    assert payload["code_sha"] == EXPECTED_CODE_SHA
+    assert payload["run_id"] == EXPECTED_RUN_ID
     assert payload["code_dirty"] is False
     assert payload["batch_size"] == batch
     assert payload["seed_base"] == seed
+    assert payload["mode"] == ("pure" if mode == "n" else "splice")
     assert payload["corpus_tokens"] == (65536 if mode == "s" else 0)
+    assert payload["temperature"] == 0.8
+    assert payload["top_p"] == 1.0
+    assert payload["top_k"] == -1
+    assert payload["max_tokens"] == 384
+    assert payload["num_prompts"] == 16
+    assert payload["prefix_len"] == 1
+    assert payload["num_speculative_tokens"] == 15
+    assert payload["hot_rounds"] == 2
     return payload
 
 
