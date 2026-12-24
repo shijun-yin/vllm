@@ -44,13 +44,14 @@ def _follows_in_corpus(docs, hist, draft, n=2):
     return False
 
 
-def _make(k, depth, max_reqs, max_len, corpus_tokens, adaptive=False):
+def _make(k, depth, max_reqs, max_len, corpus_tokens, adaptive=False, min_match=4):
     spec = SimpleNamespace(
         num_speculative_tokens=k,
         suffix_decoding_max_tree_depth=depth,
         suffix_decoding_corpus_tokens=corpus_tokens,
         enable_adaptive_verification=adaptive,
         suffix_decoding_max_cached_requests=10000,
+        suffix_hybrid_min_match_length=min_match,
     )
     cfg = SimpleNamespace(
         speculative_config=spec,
@@ -203,6 +204,30 @@ def test_corpus_indexes_response_start():
     assert drafts[0].tolist() == [8, 9, 7]
 
 
+@pytest.mark.parametrize("min_match", [1, 2, 4])
+def test_hybrid_corpus_candidates_start_in_response(min_match):
+    spec, rs = _make(3, 8, 2, 128, corpus_tokens=1024, min_match=min_match)
+    _set(rs, 0, [11, 12, 13], [21, 22, 23])
+    _finish(spec, rs, {"done": 0})
+    _set(rs, 1, [9, 11], [])
+    query_prefix = torch.tensor([[12]], dtype=torch.int64, device=DEVICE)
+    drafts, num_valid = _propose(spec, rs, [1], hybrid=(query_prefix, 1, 2))
+    assert num_valid[0] == 0
+    assert drafts[0].tolist() == [11, 11]
+
+
+@pytest.mark.parametrize("min_match", [1, 2, 4])
+def test_hybrid_corpus_response_start_remains_eligible(min_match):
+    spec, rs = _make(3, 8, 2, 128, corpus_tokens=1024, min_match=min_match)
+    _set(rs, 0, [90, 91, 92], [7, 8, 9, 10])
+    _finish(spec, rs, {"done": 0})
+    _set(rs, 1, [], [90, 91, 92, 7])
+    query_prefix = torch.tensor([[8]], dtype=torch.int64, device=DEVICE)
+    drafts, num_valid = _propose(spec, rs, [1], hybrid=(query_prefix, 1, 2))
+    assert num_valid[0] == 2
+    assert drafts[0].tolist() == [9, 10]
+
+
 def test_corpus_draft_from_finished_response():
     k, depth, max_reqs, max_len = 5, 8, 2, 128
     spec, rs = _make(k, depth, max_reqs, max_len, corpus_tokens=1024)
@@ -250,6 +275,39 @@ def test_newest_document_wins_ties():
     _set(rs, 1, [], [5, 6])
     drafts, _ = _propose(spec, rs, [1])
     assert drafts[0].tolist() == [50, 51]
+
+
+@pytest.mark.parametrize("same_batch", [False, True], ids=["separate", "same-batch"])
+def test_corpus_wrap_votes_only_for_current_document(same_batch):
+    spec, rs = _make(3, 8, 4, 128, corpus_tokens=14)
+    continuations = ([30, 31], [40, 41], [50, 51])
+    if same_batch:
+        for slot, cont in enumerate(continuations):
+            _set(rs, slot, [11], [12, 13, 21, *cont])
+        _finish(spec, rs, {f"d{slot}": slot for slot in range(3)})
+    else:
+        for slot, cont in enumerate(continuations):
+            _set(rs, 0, [11], [12, 13, 21, *cont])
+            _finish(spec, rs, {f"d{slot}": 0})
+    assert spec.corpus_doc_tags[4].item() == 3
+    assert spec.corpus_doc_tags[11].item() == 2
+
+    _set(rs, 3, [], [11, 12, 13])
+    query_prefix = torch.tensor([[21]], dtype=torch.int64, device=DEVICE)
+    drafts, num_valid = _propose(spec, rs, [3], hybrid=(query_prefix, 1, 2))
+    assert num_valid[0] == 2
+    assert drafts[0].tolist() == [50, 51]
+
+
+def test_corpus_vote_slot_reuse_prefers_newest_document():
+    spec, rs = _make(2, 8, 2, 128, corpus_tokens=4096)
+    for index in range(12):
+        _set(rs, 0, [], [11, 12, 13, 21, 30 + index, 100 + index])
+        _finish(spec, rs, {f"d{index}": 0})
+    _set(rs, 1, [], [11, 12, 13, 21])
+    drafts, num_valid = _propose(spec, rs, [1])
+    assert num_valid[0] == 2
+    assert drafts[0].tolist() == [41, 111]
 
 
 def test_most_frequent_continuation_wins():
@@ -383,18 +441,21 @@ def _s64(x):
     return x - (1 << 64) if x >> 63 else x
 
 
-def _ref_ingest(state, docs, cap, num_buckets, slots=8):
+def _ref_ingest(state, docs, cap, num_buckets, slots=8, response_starts=None):
     """Python model of ingestion: documents placed one after another, wrapping
     to 0 when they don't fit, each position indexed by its 2 and 4 tokens."""
     corpus, table = state["corpus"], state["table"]
-    for doc in docs:
+    for doc_index, doc in enumerate(docs):
         doc = doc[-(cap - 1) :]
+        response_start = 3 if response_starts is None else response_starts[doc_index]
         n = len(doc)
         if state["head"] + n + 1 > cap:
             state["head"] = 0
         head, seq = state["head"], state["doc_seq"]
         for j in range(n):
             corpus[head + j] = doc[j]
+            tag = seq + 1
+            state["doc_tags"][head + j] = tag if j >= response_start else -tag
             hv = 0
             for d in range(4):
                 t = doc[j - 1 - d] if j - 1 - d >= 0 else 0
@@ -404,6 +465,7 @@ def _ref_ingest(state, docs, cap, num_buckets, slots=8):
                     t_idx = (1 if d == 1 else 0, b, seq % slots)
                     table[t_idx] = max(table[t_idx], (seq << 32) | (head + j))
         corpus[head + n] = -1
+        state["doc_tags"][head + n] = 0
         state["head"] = head + n + 1
         state["doc_seq"] = seq + 1
 
@@ -419,12 +481,13 @@ def test_ingestion_matches_reference(corpus_tokens):
     nb = spec.num_buckets
     ref = dict(
         corpus=np.full(corpus_tokens, -1, dtype=np.int64),
+        doc_tags=np.zeros(corpus_tokens, dtype=np.int32),
         table=np.full((2, nb, 8), -1, dtype=np.int64),
         head=0,
         doc_seq=0,
     )
     for burst in range(40):
-        ids, docs = {}, []
+        ids, docs, response_starts = {}, [], []
         for i in range(int(rng.integers(1, max_reqs + 1))):
             n = int(rng.integers(1, max_len))
             toks = rng.integers(0, 30, n)
@@ -432,9 +495,11 @@ def test_ingestion_matches_reference(corpus_tokens):
             _set(rs, i, toks[:plen], toks[plen:])
             ids[f"b{burst:02d}-{i}"] = i
             docs.append([int(t) for t in toks[max(plen - 3, 0) :]])
+            response_starts.append(min(plen, 3))
         _finish(spec, rs, ids)
-        _ref_ingest(ref, docs, corpus_tokens, nb)
+        _ref_ingest(ref, docs, corpus_tokens, nb, response_starts=response_starts)
         assert spec.corpus.tolist() == ref["corpus"].tolist(), burst
+        assert spec.corpus_doc_tags.tolist() == ref["doc_tags"].tolist(), burst
         assert int(spec.corpus_head) == ref["head"]
         assert int(spec.doc_seq) == ref["doc_seq"]
     assert np.array_equal(spec.table.cpu().numpy(), ref["table"])

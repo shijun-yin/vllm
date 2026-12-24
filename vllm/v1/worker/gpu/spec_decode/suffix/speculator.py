@@ -160,6 +160,7 @@ def _corpus_draft_impl(
     batch_idx,
     table_ptr,
     corpus_ptr,
+    corpus_doc_tags_ptr,
     corpus_len,
     query_prefix_ptr,
     query_prefix_stride,
@@ -228,19 +229,28 @@ def _corpus_draft_impl(
     )
     vals = tl.load(table_ptr + slot)
     cpos = vals & 0xFFFFFFFF
+    candidate_mask = (vals >= 0) & (cpos < corpus_len)
+    candidate_doc = tl.load(corpus_doc_tags_ptr + cpos, mask=candidate_mask, other=0)
+    candidate_seq = candidate_doc - 1
 
     src_pos = cpos[:, None] - 1 - d_iota[None, :]
-    src = tl.load(
-        corpus_ptr + src_pos,
-        mask=(vals[:, None] >= 0) & (src_pos >= 0) & (d_iota[None, :] < MAX_DEPTH),
-        other=-1,
-    )
+    src_mask = candidate_mask[:, None] & (src_pos >= 0) & (d_iota[None, :] < MAX_DEPTH)
+    src = tl.load(corpus_ptr + src_pos, mask=src_mask, other=-1)
+    src_doc = tl.load(corpus_doc_tags_ptr + src_pos, mask=src_mask, other=0)
     miss = (src != tail[None, :]).to(tl.int32)
     c_len = tl.sum((tl.cumsum(miss, axis=1) == 0).to(tl.int64), axis=1)
-    nxt = tl.load(corpus_ptr + cpos, mask=(vals >= 0) & (cpos < corpus_len), other=-1)
+    nxt = tl.load(corpus_ptr + cpos, mask=candidate_mask, other=-1)
+    matched_src = src_mask & (d_iota[None, :] < c_len[:, None])
+    wrong_doc = ((tl.abs(src_doc) - 1 != candidate_seq[:, None]) & matched_src).to(
+        tl.int32
+    )
+    same_doc = tl.sum(wrong_doc, axis=1) == 0
     ok = (
-        (vals >= 0)
+        candidate_mask
+        & (candidate_doc > 0)
+        & (candidate_seq == (vals >> 32))
         & (nxt >= 0)
+        & same_doc
         & (c_len >= key_len)
         & (c_len >= MIN_MATCH)
         & (seq_len + QUERY_PREFIX >= key_len)
@@ -255,11 +265,10 @@ def _corpus_draft_impl(
 
     # Continuations, cut at the first document separator.
     cont_pos = cpos[:, None] + k_iota[None, :]
-    cont = tl.load(
-        corpus_ptr + cont_pos,
-        mask=ok[:, None] & (k_iota[None, :] < K) & (cont_pos < corpus_len),
-        other=-1,
-    ).to(tl.int64)
+    cont_mask = ok[:, None] & (k_iota[None, :] < K) & (cont_pos < corpus_len)
+    cont = tl.load(corpus_ptr + cont_pos, mask=cont_mask, other=-1).to(tl.int64)
+    cont_doc = tl.load(corpus_doc_tags_ptr + cont_pos, mask=cont_mask, other=0)
+    cont = tl.where(cont_doc == candidate_doc[:, None], cont, -1)
     cont = tl.where(tl.cumsum((cont < 0).to(tl.int32), axis=1) == 0, cont, -1)
     if REQUIRE_FULL:
         full = tl.sum((cont >= 0).to(tl.int32), axis=1) == K
@@ -335,6 +344,7 @@ def _corpus_draft(
     batch_idx,
     table_ptr,
     corpus_ptr,
+    corpus_doc_tags_ptr,
     corpus_len,
     query_prefix_ptr,
     query_prefix_stride,
@@ -357,6 +367,7 @@ def _corpus_draft(
             batch_idx,
             table_ptr,
             corpus_ptr,
+            corpus_doc_tags_ptr,
             corpus_len,
             query_prefix_ptr,
             query_prefix_stride,
@@ -379,6 +390,7 @@ def _corpus_draft(
             batch_idx,
             table_ptr,
             corpus_ptr,
+            corpus_doc_tags_ptr,
             corpus_len,
             query_prefix_ptr,
             query_prefix_stride,
@@ -402,6 +414,7 @@ def _corpus_draft(
             batch_idx,
             table_ptr,
             corpus_ptr,
+            corpus_doc_tags_ptr,
             corpus_len,
             query_prefix_ptr,
             query_prefix_stride,
@@ -423,6 +436,7 @@ def _corpus_draft(
         batch_idx,
         table_ptr,
         corpus_ptr,
+        corpus_doc_tags_ptr,
         corpus_len,
         query_prefix_ptr,
         query_prefix_stride,
@@ -454,6 +468,7 @@ def _suffix_finalize_kernel(
     num_blocks,
     Lp1,
     corpus_ptr,  # *int32  [corpus_len]
+    corpus_doc_tags_ptr,  # *int32  [corpus_len]
     corpus_len,
     table_ptr,  # *int64  [2, NUM_BUCKETS, SLOTS]
     drafts_ptr,  # *int64  [B, K]  (output)
@@ -530,6 +545,7 @@ def _suffix_finalize_kernel(
                 b,
                 table_ptr,
                 corpus_ptr,
+                corpus_doc_tags_ptr,
                 corpus_len,
                 query_prefix_ptr,
                 query_prefix_stride,
@@ -627,10 +643,11 @@ def _suffix_observe_kernel(
 def _suffix_ingest_kernel(
     token_ids_ptr,  # *int32  [max_num_reqs, token_ids_stride]
     token_ids_stride,
-    docs_ptr,  # *int32  [F, 3]  (slot, start, final length), sorted
+    docs_ptr,  # *int32  [F, 4]  (slot, start, final length, prompt length)
     num_docs,
     total_len_ptr,  # *int32  [max_num_reqs]
     corpus_ptr,  # *int32  [corpus_len]
+    corpus_doc_tags_ptr,  # *int32  [corpus_len]
     corpus_len,
     head_ptr,  # *int64  [1]  next write offset
     doc_seq_ptr,  # *int64  [1]  documents ingested so far
@@ -658,22 +675,23 @@ def _suffix_ingest_kernel(
     f = tl.program_id(0).to(tl.int64)
     blk = tl.program_id(1).to(tl.int64)
     cap = tl.cast(corpus_len, tl.int64)
-    req = tl.load(docs_ptr + 3 * f).to(tl.int64)
-    end = tl.load(docs_ptr + 3 * f + 2).to(tl.int64)
+    req = tl.load(docs_ptr + 4 * f).to(tl.int64)
+    prompt_len = tl.load(docs_ptr + 4 * f + 3).to(tl.int64)
+    end = tl.load(docs_ptr + 4 * f + 2).to(tl.int64)
     end = tl.where(end >= 0, end, tl.load(total_len_ptr + req).to(tl.int64))
     # Keep the newest cap - 1 tokens of an over-long response.
-    start = tl.maximum(tl.load(docs_ptr + 3 * f + 1).to(tl.int64), end - (cap - 1))
+    start = tl.maximum(tl.load(docs_ptr + 4 * f + 1).to(tl.int64), end - (cap - 1))
     n = tl.maximum(end - start, 0)
     # Block 0 also writes the separator.
     if (blk > 0) & (blk * BLOCK >= n):
         return
     head = tl.load(head_ptr)
     for i in range(f):
-        req_i = tl.load(docs_ptr + 3 * i).to(tl.int64)
-        end_i = tl.load(docs_ptr + 3 * i + 2).to(tl.int64)
+        req_i = tl.load(docs_ptr + 4 * i).to(tl.int64)
+        end_i = tl.load(docs_ptr + 4 * i + 2).to(tl.int64)
         end_i = tl.where(end_i >= 0, end_i, tl.load(total_len_ptr + req_i).to(tl.int64))
         start_i = tl.maximum(
-            tl.load(docs_ptr + 3 * i + 1).to(tl.int64), end_i - (cap - 1)
+            tl.load(docs_ptr + 4 * i + 1).to(tl.int64), end_i - (cap - 1)
         )
         n_i = tl.maximum(end_i - start_i, 0)
         head = tl.where(head + n_i + 1 > cap, 0, head) + n_i + 1
@@ -688,11 +706,11 @@ def _suffix_ingest_kernel(
     keep_sep = sep >= 0
     later = head + n + 1
     for g in range(f + 1, num_docs):
-        req_g = tl.load(docs_ptr + 3 * g).to(tl.int64)
-        end_g = tl.load(docs_ptr + 3 * g + 2).to(tl.int64)
+        req_g = tl.load(docs_ptr + 4 * g).to(tl.int64)
+        end_g = tl.load(docs_ptr + 4 * g + 2).to(tl.int64)
         end_g = tl.where(end_g >= 0, end_g, tl.load(total_len_ptr + req_g).to(tl.int64))
         start_g = tl.maximum(
-            tl.load(docs_ptr + 3 * g + 1).to(tl.int64), end_g - (cap - 1)
+            tl.load(docs_ptr + 4 * g + 1).to(tl.int64), end_g - (cap - 1)
         )
         n_g = tl.maximum(end_g - start_g, 0)
         later = tl.where(later + n_g + 1 > cap, 0, later)
@@ -702,12 +720,20 @@ def _suffix_ingest_kernel(
         later += n_g + 1
     if blk == 0:
         tl.store(corpus_ptr + sep, -1, mask=keep_sep)
+        tl.store(corpus_doc_tags_ptr + sep, 0, mask=keep_sep)
         if f == num_docs - 1:
             tl.store(head_out_ptr, sep + 1)
             tl.store(doc_seq_out_ptr, doc_seq + 1)
 
     row = token_ids_ptr + req * token_ids_stride + start
     tl.store(corpus_ptr + pos, tl.load(row + j, mask=m), mask=keep)
+    doc_tag = (doc_seq + 1).to(tl.int32)
+    response = start + j >= prompt_len
+    tl.store(
+        corpus_doc_tags_ptr + pos,
+        tl.where(response, doc_tag, -doc_tag),
+        mask=keep,
+    )
     # Index each position j under its preceding 2 and 4 tokens, when they lie
     # in the document. Entries order by (document, position), so atomic_max
     # keeps the newest occurrence regardless of execution order.
@@ -786,6 +812,11 @@ class SuffixSpeculator(BaseSpeculator):
         self.corpus = torch.full(
             (max(self.corpus_len, 1),), -1, dtype=torch.int32, device=device
         )
+        # Zero is invalid; negative tags identify prompt context and positive
+        # tags identify response tokens. The absolute value is doc_seq + 1.
+        self.corpus_doc_tags = torch.zeros(
+            (max(self.corpus_len, 1),), dtype=torch.int32, device=device
+        )
         self.table = torch.full(
             (2, self.num_buckets if self.has_corpus else 1, _BUCKET_SLOTS),
             -1,
@@ -845,6 +876,7 @@ class SuffixSpeculator(BaseSpeculator):
     def reset_state(self) -> None:
         """Forget everything learned so far (used after the warmup requests)."""
         self.corpus.fill_(-1)
+        self.corpus_doc_tags.zero_()
         self.table.fill_(-1)
         self.corpus_head.zero_()
         self.doc_seq.zero_()
@@ -888,15 +920,16 @@ class SuffixSpeculator(BaseSpeculator):
             # Keep the prompt's last few tokens (typically the chat template's
             # assistant header) so the first response tokens are indexed by
             # the tokens that precede them.
-            start = max(int(req_states.prompt_len.np[slot]) - _PROMPT_CONTEXT, 0)
-            docs += [slot, start, final_token_lengths.get(req_id, -1)]
+            prompt_len = int(req_states.prompt_len.np[slot])
+            start = max(prompt_len - _PROMPT_CONTEXT, 0)
+            docs += [slot, start, final_token_lengths.get(req_id, -1), prompt_len]
         if not docs:
             return
-        num_docs = len(docs) // 3
-        if self.num_docs + num_docs >= 1 << 31:
-            # Index entries pack doc_seq into 31 bits; start a new index (the
-            # corpus tokens stay, only their entries are dropped).
+        num_docs = len(docs) // 4
+        if self.num_docs + num_docs >= (1 << 31) - 1:
+            # Index entries and document tags pack doc_seq into 31 bits.
             self.table.fill_(-1)
+            self.corpus_doc_tags.zero_()
             self.doc_seq.zero_()
             self.num_docs = 0
         self.num_docs += num_docs
@@ -912,6 +945,7 @@ class SuffixSpeculator(BaseSpeculator):
             num_docs,
             total_len,
             self.corpus,
+            self.corpus_doc_tags,
             self.corpus_len,
             self.corpus_head,
             self.doc_seq,
@@ -989,6 +1023,7 @@ class SuffixSpeculator(BaseSpeculator):
             num_scan_blocks,
             self.max_model_len + 1,
             self.corpus,
+            self.corpus_doc_tags,
             self.corpus.shape[0],
             self.table,
             self.drafts,
