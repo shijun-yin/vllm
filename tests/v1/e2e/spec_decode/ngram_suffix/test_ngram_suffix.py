@@ -489,13 +489,13 @@ def check_splice_llm_correctness(
             "read_splice_state"
         )[0]
 
-    check_greedy_sequence_close(
-        expected, native, "native-drafter", check_common_prefix=not strict_logprobs
-    )
     if native_repeat is not None:
         check_greedy_sequence_close(
             native, native_repeat, "native-repeat", check_common_prefix=True
         )
+    check_greedy_sequence_close(
+        expected, native, "native-drafter", check_common_prefix=not strict_logprobs
+    )
     check_greedy_sequence_close(
         expected, cold, "splice-cold", check_common_prefix=not strict_logprobs
     )
