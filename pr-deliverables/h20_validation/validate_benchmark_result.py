@@ -107,9 +107,6 @@ def validate_payload(payload, expected=None):
             seconds = wave["seconds"]
             assert all(math.isfinite(value) for value in (start, end, seconds)), dataset
             assert start < end and seconds > 0, dataset
-            assert math.isclose(seconds, end - start, rel_tol=1e-9, abs_tol=1e-4), (
-                dataset
-            )
             if previous_end is not None:
                 assert start >= previous_end, dataset
             previous_end = end

@@ -1,0 +1,146 @@
+/root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+Running 1 items in this shard
+.                                                                        [100%]
+=============================== warnings summary ===============================
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/blockscaled_contiguous_gather_grouped_gemm_act_fusion.py:3641: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell/moe_w4a16_kernel.py:2893: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:29: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    a_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:31: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    b_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/utils.py:34: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:968: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    a_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/hopper/contiguous_grouped_gemm_finalize_fusion.py:970: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    b_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py: 41 warnings
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/_moe_utils/moe_kernel_builder.py:410: DeprecationWarning: cutlass.utils.smem_allocator.SmemAllocator.capacity_in_bytes is deprecated; use cutlass.memory.SmemAllocator.capacity_in_bytes instead. It will be removed in a future release.
+    capacity = cutlass.utils.SmemAllocator.capacity_in_bytes() - cls.MBAR_RESERVE
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py: 12 warnings
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/_moe_utils/moe_epilogue.py:332: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    cutlass.utils.LayoutEnum.COL_MAJOR, out_dtype, tile[0]
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/_moe_utils/moe_kernel_builder.py:225: DeprecationWarning: cutlass.utils.smem_allocator.SmemAllocator.capacity_in_bytes is deprecated; use cutlass.memory.SmemAllocator.capacity_in_bytes instead. It will be removed in a future release.
+    assert self.smem_bytes <= cutlass.utils.SmemAllocator.capacity_in_bytes()
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/_moe_utils/moe_kernel_builder.py:259: DeprecationWarning: cutlass.utils.smem_allocator.SmemAllocator.capacity_in_bytes is deprecated; use cutlass.memory.SmemAllocator.capacity_in_bytes instead. It will be removed in a future release.
+    > cutlass.utils.SmemAllocator.capacity_in_bytes()
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py: 10 warnings
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/kernel_moe_mxfp8_mxfp4_fc2_finalize.py:68: DeprecationWarning: cutlass.utils.smem_allocator.SmemAllocator.capacity_in_bytes is deprecated; use cutlass.memory.SmemAllocator.capacity_in_bytes instead. It will be removed in a future release.
+    cutlass.utils.SmemAllocator.capacity_in_bytes() - Sm12xGemmConfig.MBAR_RESERVE
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/fused_moe/cute_dsl/blackwell_sm12x/_moe_utils/moe_epilogue.py:376: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    cutlass.utils.LayoutEnum.COL_MAJOR, out_dtype, tile[0]
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:447: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    epi_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_blackwell.py:2690: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gemm/kernels/cute_dsl/low_latency_blockscaled_gemm.py:120: DeprecationWarning: cutlass.utils.smem_allocator.get_smem_capacity_in_bytes is deprecated; use cutlass.memory.get_smem_capacity_in_bytes instead. It will be removed in a future release.
+    _SMEM_CAPACITY_BYTES = cutlass.utils.get_smem_capacity_in_bytes("sm_100")
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gemm/kernels/grouped_gemm_masked_rubin.py:218: DeprecationWarning: cutlass.utils.LayoutEnum is deprecated; use cutlass.tensor_utils.LayoutEnum instead. It will be removed in a future release.
+    c_layout: utils.LayoutEnum,
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_chunked.py:95: DeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/collective_store_tma.py:6: DeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gdn_kernels/delta_rule_dsl/delta_rule_sm120.py:9: DeprecationWarning: cutlass.utils.tensormap_manager.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils.tensormap_manager import TensorMapManager, TensorMapUpdateMode
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/gdn_kernels/blackwell/gated_delta_net_cp_prefill.py:55: DeprecationWarning: cutlass.utils.TensorMapUpdateMode is deprecated; use cutlass.tensor_utils.TensorMapUpdateMode instead. It will be removed in a future release.
+    from cutlass.utils import TensorMapManager, TensorMapUpdateMode
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/flashinfer/cute_dsl/availability.py:136: DeprecationWarning: Arch from arch.py is deprecated. Use Arch from enums.py instead.
+    from cutlass.base_dsl.arch import Arch
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/vllm-pr-main/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py:254: UserWarning: Test0:
+  Matched tokens:	[271, 248068, 198, 90700, 8340, 25, 561, 1156, 369, 9859, 728, 310, 12771, 264, 3050, 11316, 2250, 2942, 6681, 13, 561, 11316, 369, 328, 760, 3841, 13477, 37550, 33075, 888, 279, 15217, 5388, 1149]
+  target:	'\n\n<think>\nThinking Process: The user is asking me to repeat a specific sentence three times exactly. The sentence is "The quick brown fox jumps over the lazy dog."\n\n1.  **Analyze the Request:**\n    *  '	{271: Logprob(logprob=-1.02394700050354, rank=1, decoded_token='\n\n'), 1061: Logprob(logprob=-1.14894700050354, rank=2, decoded_token=' This'), 353: Logprob(logprob=-1.14894700050354, rank=3, decoded_token=' I'), 561: Logprob(logprob=-5.898946762084961, rank=4, decoded_token=' The'), 2532: Logprob(logprob=-6.648946762084961, rank=5, decoded_token=' There')}
+  native-drafter:	'\n\n<think>\nThinking Process: The user is asking me to repeat a specific sentence three times exactly. The sentence is "The quick brown fox jumps over the lazy dog." This is a common pangram. I need to output this sentence exactly'	{1061: Logprob(logprob=-0.9855418801307678, rank=1, decoded_token=' This'), 271: Logprob(logprob=-1.110541820526123, rank=2, decoded_token='\n\n'), 353: Logprob(logprob=-1.235541820526123, rank=3, decoded_token=' I'), 561: Logprob(logprob=-5.985541820526123, rank=4, decoded_token=' The'), 4213: Logprob(logprob=-6.610541820526123, rank=5, decoded_token=' However')}
+    check_logprobs_close(
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/vllm-pr-main/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py:254: UserWarning: Test0:
+  Matched tokens:	[271, 248068, 271, 248069, 271, 29535, 20382, 383, 279, 3136, 11, 198, 26677, 305]
+  target:	'\n\n<think>\n\n</think>\n\nSoft drops on the window,\nSilent rhythm in the air,\nWorld grows quiet, gray.'	{35091: Logprob(logprob=-2.265237331390381, rank=1, decoded_token=' rhythm'), 14810: Logprob(logprob=-2.327737331390381, rank=2, decoded_token=' dance'), 11338: Logprob(logprob=-2.327737331390381, rank=3, decoded_token=' songs'), 5319: Logprob(logprob=-2.515237331390381, rank=4, decoded_token=' song'), 1814: Logprob(logprob=-3.202737331390381, rank=5, decoded_token=' world')}
+  native-drafter:	'\n\n<think>\n\n</think>\n\nSoft drops on the window,\nSilent dance in the gray,\nWorld grows quiet and deep.'	{14810: Logprob(logprob=-2.2798776626586914, rank=1, decoded_token=' dance'), 35091: Logprob(logprob=-2.2798776626586914, rank=2, decoded_token=' rhythm'), 11338: Logprob(logprob=-2.3423776626586914, rank=3, decoded_token=' songs'), 5319: Logprob(logprob=-2.5298776626586914, rank=4, decoded_token=' song'), 1814: Logprob(logprob=-3.1548776626586914, rank=5, decoded_token=' world')}
+    check_logprobs_close(
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/vllm-pr-main/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py:254: UserWarning: Test0:
+  Matched tokens:	[271, 248068, 198, 90700, 8340, 25, 561, 1156, 369, 9859, 728, 310, 12771, 264, 3050, 11316, 2250, 2942, 6681, 13, 561, 11316, 369, 328, 760, 3841, 13477, 37550, 33075, 888, 279, 15217, 5388, 1149]
+  target:	'\n\n<think>\nThinking Process: The user is asking me to repeat a specific sentence three times exactly. The sentence is "The quick brown fox jumps over the lazy dog."\n\n1.  **Analyze the Request:**\n    *  '	{271: Logprob(logprob=-1.02394700050354, rank=1, decoded_token='\n\n'), 1061: Logprob(logprob=-1.14894700050354, rank=2, decoded_token=' This'), 353: Logprob(logprob=-1.14894700050354, rank=3, decoded_token=' I'), 561: Logprob(logprob=-5.898946762084961, rank=4, decoded_token=' The'), 2532: Logprob(logprob=-6.648946762084961, rank=5, decoded_token=' There')}
+  splice-cold:	'\n\n<think>\nThinking Process: The user is asking me to repeat a specific sentence three times exactly. The sentence is "The quick brown fox jumps over the lazy dog." This is a common pangram. I need to output this sentence exactly'	{1061: Logprob(logprob=-0.9855418801307678, rank=1, decoded_token=' This'), 271: Logprob(logprob=-1.110541820526123, rank=2, decoded_token='\n\n'), 353: Logprob(logprob=-1.235541820526123, rank=3, decoded_token=' I'), 561: Logprob(logprob=-5.985541820526123, rank=4, decoded_token=' The'), 4213: Logprob(logprob=-6.610541820526123, rank=5, decoded_token=' However')}
+    check_logprobs_close(
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/vllm-pr-main/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py:254: UserWarning: Test0:
+  Matched tokens:	[271, 248068, 271, 248069, 271, 29535, 20382, 383, 279, 3136, 11, 198, 26677, 305]
+  target:	'\n\n<think>\n\n</think>\n\nSoft drops on the window,\nSilent rhythm in the air,\nWorld grows quiet, gray.'	{35091: Logprob(logprob=-2.265237331390381, rank=1, decoded_token=' rhythm'), 14810: Logprob(logprob=-2.327737331390381, rank=2, decoded_token=' dance'), 11338: Logprob(logprob=-2.327737331390381, rank=3, decoded_token=' songs'), 5319: Logprob(logprob=-2.515237331390381, rank=4, decoded_token=' song'), 1814: Logprob(logprob=-3.202737331390381, rank=5, decoded_token=' world')}
+  splice-cold:	'\n\n<think>\n\n</think>\n\nSoft drops on the window,\nSilent dance in the gray,\nWorld grows quiet and deep.'	{14810: Logprob(logprob=-2.2798776626586914, rank=1, decoded_token=' dance'), 35091: Logprob(logprob=-2.2798776626586914, rank=2, decoded_token=' rhythm'), 11338: Logprob(logprob=-2.3423776626586914, rank=3, decoded_token=' songs'), 5319: Logprob(logprob=-2.5298776626586914, rank=4, decoded_token=' song'), 1814: Logprob(logprob=-3.1548776626586914, rank=5, decoded_token=' world')}
+    check_logprobs_close(
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/vllm-pr-main/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py:254: UserWarning: Test0:
+  Matched tokens:	[271, 248068, 198, 90700, 8340, 25, 561, 1156, 369, 9859, 728, 310, 12771, 264, 3050, 11316, 2250, 2942, 6681, 13, 561, 11316, 369, 328, 760, 3841, 13477, 37550, 33075, 888, 279, 15217, 5388, 1149]
+  target:	'\n\n<think>\nThinking Process: The user is asking me to repeat a specific sentence three times exactly. The sentence is "The quick brown fox jumps over the lazy dog."\n\n1.  **Analyze the Request:**\n    *  '	{271: Logprob(logprob=-1.02394700050354, rank=1, decoded_token='\n\n'), 1061: Logprob(logprob=-1.14894700050354, rank=2, decoded_token=' This'), 353: Logprob(logprob=-1.14894700050354, rank=3, decoded_token=' I'), 561: Logprob(logprob=-5.898946762084961, rank=4, decoded_token=' The'), 2532: Logprob(logprob=-6.648946762084961, rank=5, decoded_token=' There')}
+  splice-hot:	'\n\n<think>\nThinking Process: The user is asking me to repeat a specific sentence three times exactly. The sentence is "The quick brown fox jumps over the lazy dog." This is a common pangram. I need to output this sentence exactly'	{1061: Logprob(logprob=-0.9855418801307678, rank=1, decoded_token=' This'), 271: Logprob(logprob=-1.110541820526123, rank=2, decoded_token='\n\n'), 353: Logprob(logprob=-1.235541820526123, rank=3, decoded_token=' I'), 561: Logprob(logprob=-5.985541820526123, rank=4, decoded_token=' The'), 4213: Logprob(logprob=-6.610541820526123, rank=5, decoded_token=' However')}
+    check_logprobs_close(
+
+tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py::test_suffix_splice_dflash2_llm_correctness[2]
+  /root/qwen35-9b-deploy/vllm-pr-main/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py:254: UserWarning: Test0:
+  Matched tokens:	[271, 248068, 271, 248069, 271, 29535, 20382, 383, 279, 3136, 11, 198, 26677, 305]
+  target:	'\n\n<think>\n\n</think>\n\nSoft drops on the window,\nSilent rhythm in the air,\nWorld grows quiet, gray.'	{35091: Logprob(logprob=-2.265237331390381, rank=1, decoded_token=' rhythm'), 14810: Logprob(logprob=-2.327737331390381, rank=2, decoded_token=' dance'), 11338: Logprob(logprob=-2.327737331390381, rank=3, decoded_token=' songs'), 5319: Logprob(logprob=-2.515237331390381, rank=4, decoded_token=' song'), 1814: Logprob(logprob=-3.202737331390381, rank=5, decoded_token=' world')}
+  splice-hot:	'\n\n<think>\n\n</think>\n\nSoft drops on the window,\nSilent dance in the gray,\nWorld grows quiet and deep.'	{14810: Logprob(logprob=-2.2798776626586914, rank=1, decoded_token=' dance'), 35091: Logprob(logprob=-2.2798776626586914, rank=2, decoded_token=' rhythm'), 11338: Logprob(logprob=-2.3423776626586914, rank=3, decoded_token=' songs'), 5319: Logprob(logprob=-2.5298776626586914, rank=4, decoded_token=' song'), 1814: Logprob(logprob=-3.1548776626586914, rank=5, decoded_token=' world')}
+    check_logprobs_close(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 95 warnings in 235.16s (0:03:55)

@@ -6,11 +6,11 @@ from pathlib import Path
 from h20_validation.validate_benchmark_result import validate_payload
 
 EXPECTED_CODE_SHA = os.environ.get(
-    "NLS_CODE_SHA", "7702b96c4f679f7ea945f5a724afb3bdab1d5a90"
+    "NLS_CODE_SHA", "80c92491a3cfc121f45af43e19f69969248a1fa2"
 )
-EXPECTED_RUN_ID = os.environ.get("NLS_RUN_ID", "nls-py314-7702")
+EXPECTED_RUN_ID = os.environ.get("NLS_RUN_ID", "nls-py314-80c")
 ROOT = Path(
-    os.environ.get("NLS_ROOT", "/root/qwen35-9b-deploy/results/pr-performance-nls")
+    os.environ.get("NLS_ROOT", "/root/qwen35-9b-deploy/results/pr-performance-nls-80c")
 )
 SEEDS = {
     4: [91000, 191000, 291000, 391000],

@@ -1,9 +1,9 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "b34bcdf6eaabc821e938b3991a5d167aa93efdc8",
-  "target_tree_sha": "5e272a0cc7e3cd8b6fe910fcbc75f84ebddbc452",
+  "target_sha": "80c92491a3cfc121f45af43e19f69969248a1fa2",
+  "target_tree_sha": "653b38b580497864754e6fc3f24a3fcd64e61d6c",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "2bec43d4a28bcd1d030d2ecea14c1c813c79d6c14e13f11730105378bd2ac93e",
+  "patch_sha256": "9268778890053cc98cc1ba45ddeb131f434dc36e4ab8c6a6a9809e4ef9af30a6",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
@@ -12,11 +12,13 @@
     "shared_candidate_regressions_after_fix": "40 suffix kernel tests passed; 57 hybrid/suffix tests passed",
     "sampling_cpu_checks": "27 passed, 19 deselected",
     "dflash2_comparator_cpu_checks": "4 passed, 10 deselected",
-    "splice_e2e": "MTP and DFlash2 single-request passed; two other splice E2E cases passed",
-    "dflash2_batch_status": "WIP: native/native_repeat passed the 0.1 check, but target/native diverged with margins 0.125; threshold was not widened",
-    "random_k15_current_commit": "not run; previous ca1ea7370b evidence is archived separately",
-    "performance_current_commit": "not run; Python 3.14.4 results at 7702b96c4f are historical for this candidate",
-    "performance_validation": "All 24 archived results pass stricter protocol validation and regenerate a byte-identical report; nine protocol mutations plus N/L swap and wrong code are rejected",
-    "submission_status": "WIP only; DFlash2 batch comparison and current-commit random/performance validation remain open"
+    "splice_e2e": "MTP, standard DFlash, DFlash2 single/double request, and string-stop exclusion passed",
+    "dflash2_batch_status": "passed by comparing splice directly with native and native/native_repeat baseline; 0.1 bound unchanged",
+    "random_k15_current_commit": "All four configurations passed with unvalidated_categories=[]; 30/37 default and 47/14 batch-invariant rejected-after pairs per sync/async mode",
+    "random_rejected_after_intersection": "0 groups in all four reports; no random rejected-after distribution claim",
+    "performance_python": "Python 3.14.4; all 24 current N/L/S runs completed at 80c92491a3 with matching manifests",
+    "performance_hot_results": "S/L positive in 24/24 pairs; all nine S/N mean cells positive; B4 S/N +27.77% Blazedit, +3.94% Coding, +7.81% RAG",
+    "performance_validation": "Current and original 24-result archives pass strict protocol validation; reports regenerate byte-identically; all mutations rejected",
+    "submission_status": "Ready for human review; not submitted"
   }
 }

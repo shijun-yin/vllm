@@ -1,20 +1,25 @@
-# Validation status — b34bcdf6ea (WIP)
+# Validation status — 80c92491a3
 
-## Completed in this round
+## Completed
 
 - A1/A2 shared-corpus candidate fixes are implemented. Candidate starts and continuations must belong to the response of the same current document. Index document IDs, matched-source ownership, response eligibility, and one-position-one-vote are checked before ranking.
 - The new prompt-drafting and stale-document tie regressions fail on `ca1ea7370b` as expected (`3 failed, 1 passed`). With the fix, all 40 suffix kernel tests and all 57 hybrid/suffix tests pass.
-- B1/B2 CPU checks: `27 passed, 19 deselected`. Default now checks splice/native logprob drift and native/native_repeat drift, marks target-only checks as `structure_only`, and reports distribution groups as `distribution_unchecked` when no distribution assertion runs. Random K15 requires both native and target rejected-after coverage and separately reports the randomness/rejected-after/numerical-check intersection.
-- B3 comparator CPU checks: `4 passed, 10 deselected`. DFlash2 batch comparison now checks common-prefix selected-token values and requires near-tie margins on both sides of a divergence. MTP and DFlash2 single-request pass; the two other splice E2E cases pass.
-- C archive validation covers wave names, timestamp ordering, output throughput, draft counters, actual splice prefix/min-match, device, and warmup. All 24 original Python 3.14.4 results pass and regenerate a byte-identical report. Nine protocol mutations plus N/L swap and wrong-code inputs are rejected.
-- D documentation now states that globally decayed sparse buckets can remain in cold-start routing; the quality threshold is not a hard guarantee for low-frequency buckets.
-- Patch SHA-256 is `2bec43d4a28bcd1d030d2ecea14c1c813c79d6c14e13f11730105378bd2ac93e`. Applying it to clean `fcdb8ddb8c` produces target tree `5e272a0cc7e3cd8b6fe910fcbc75f84ebddbc452`, matching `b34bcdf6eaabc821e938b3991a5d167aa93efdc8`.
+- B1/B2 CPU checks: `27 passed, 19 deselected`. Default checks splice/native and native/native_repeat logprob drift, marks target-only checks as `structure_only`, and marks unchecked distribution groups as `distribution_unchecked`. Random K15 requires both native and target rejected-after coverage and separately reports the randomness/rejected-after/numerical-check intersection.
+- Current random K15 passes all four configurations with `unvalidated_categories=[]`:
+  - Default sync: 30 native and 30 target rejected-after pairs.
+  - Default async: 37 native and 37 target pairs.
+  - Batch-invariant sync: 47 native and 47 target pairs.
+  - Batch-invariant async: 14 native and 14 target pairs.
+  - Default splice/native maximum logprob error is `1.1920923270736239e-07`; the native repeat baseline has the same magnitude. The random rejected-after intersection is empty in all four reports, so no random rejected-after distribution equivalence is claimed.
+- B3 comparator CPU checks: `4 passed, 10 deselected`. DFlash2 batch compares splice directly with native and native/native_repeat, while target retains its original approximate comparison. DFlash2 single/double request, MTP, standard DFlash, and string-stop E2E all pass without widening the `0.1` bound.
+- C archive validation covers wave names, timestamp ordering, output throughput, draft counters, actual splice prefix/min-match, device, and warmup. Current and original 24-result archives pass and regenerate byte-identical reports. Nine protocol mutations plus N/L swap and wrong-code inputs are rejected.
+- D documentation states that globally decayed sparse buckets can remain in cold-start routing; the quality threshold is not a hard guarantee for low-frequency buckets.
+- Current Python 3.14.4 N/L/S matrix completed all 24 runs at `80c92491a3` with matching manifests. Hot S/L is positive in 24/24 pairs and all nine S/N means are positive. B4 S/N is +27.77% Blazedit, +3.94% Coding, and +7.81% RAG. Cold S/L is negative in 11/24 pairs; repeated-request gains are not generalized to independent traffic.
+- Patch SHA-256 is `9268778890053cc98cc1ba45ddeb131f434dc36e4ab8c6a6a9809e4ef9af30a6`. Applying it to clean `fcdb8ddb8c` produces target tree `653b38b580497864754e6fc3f24a3fcd64e61d6c`, matching `80c92491a3cfc121f45af43e19f69969248a1fa2`.
 
-## Open validation issue
+## Scope and remaining human work
 
-DFlash2 `max_num_seqs=2` is not resolved. The native/native_repeat comparison passes the current `0.1` check, but target/native diverges at position 34 with margins `0.125` and `0.12499994039535522`. The threshold was not widened to obtain a pass. The latest run only reordered the native baseline check first to establish this evidence.
-
-The current-commit random K15 suite and N/L/S performance matrix have not run. Earlier random K15 results at `ca1ea7370b` and performance results at `7702b96c4f` remain archived, but they are not validation of this candidate. Do not submit the current branch as a final PR.
+The branch is ready for human line-by-line review and submission. No upstream PR has been created. The human submitter must review the change and rerun relevant tests as required by vLLM's contribution policy. H20 results remain historical evidence from an earlier implementation and are not presented as current-code measurements.
 
 ## Evidence
 
@@ -22,8 +27,8 @@ The current-commit random K15 suite and N/L/S performance matrix have not run. E
 - `h20_results/p27-sampling-cpu-checks.log`
 - `h20_results/p27-dflash2-cpu-checks.log`
 - `h20_results/p27-benchmark-protocol-checks.log`
-- `h20_results/p28-splice-e2e.log`
-- `h20_results/p28b-splice-e2e-rerun.log`
-- `h20_results/p28c-dflash2-batch.log`
-- `h20_results/p28d-dflash2-native-repeat.log`
-- `pr-performance-nls-py314/PERFORMANCE.md`
+- `h20_results/p28e-dflash2-native-comparison.log`
+- `h20_results/p29-random-k15-current.log`
+- `h20_results/p30-nls-current-resume.log`
+- `pr-performance-nls-80c/PERFORMANCE.md`
+- `pr-performance-nls-80c/VERIFIED_REPORT.md`
