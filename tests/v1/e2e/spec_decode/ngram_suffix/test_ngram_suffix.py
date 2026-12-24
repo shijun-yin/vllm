@@ -493,18 +493,19 @@ def check_splice_llm_correctness(
         check_greedy_sequence_close(
             native, native_repeat, "native-repeat", check_common_prefix=True
         )
-    check_greedy_sequence_close(
-        expected, native, "native-drafter", check_common_prefix=not strict_logprobs
-    )
-    check_greedy_sequence_close(
-        expected, cold, "splice-cold", check_common_prefix=not strict_logprobs
-    )
-    check_greedy_sequence_close(
-        expected, hot, "splice-hot", check_common_prefix=not strict_logprobs
-    )
+    check_greedy_sequence_close(expected, native, "native-drafter")
+    check_greedy_sequence_close(expected, cold, "splice-cold")
+    check_greedy_sequence_close(expected, hot, "splice-hot")
     if strict_logprobs:
         check_greedy_output_close(native, cold, "splice-cold")
         check_greedy_output_close(native, hot, "splice-hot")
+    else:
+        check_greedy_sequence_close(
+            native, cold, "splice-cold-native", check_common_prefix=True
+        )
+        check_greedy_sequence_close(
+            native, hot, "splice-hot-native", check_common_prefix=True
+        )
     assert drafter == expected_drafter
     assert hot_observed > cold_observed
     assert hot_corpus_observed > cold_corpus_observed
