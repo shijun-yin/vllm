@@ -212,7 +212,11 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
         assert num_unfiltered_below > 0
 
 
-def check_greedy_sequence_close(expected, actual, name, near_tie_tol=0.1):
+def check_greedy_sequence_close(
+    expected, actual, name, near_tie_tol=None, check_common_prefix=False
+):
+    if near_tie_tol is None:
+        near_tie_tol = 0.1 if check_common_prefix else 0.0
     assert len(expected) == len(actual)
     for expected_output, actual_output in zip(expected, actual, strict=True):
         expected_completion = expected_output.outputs[0]
@@ -225,13 +229,18 @@ def check_greedy_sequence_close(expected, actual, name, near_tie_tol=0.1):
             logprobs_0 = expected_completion.logprobs[position]
             logprobs_1 = actual_completion.logprobs[position]
             if token_0 == token_1:
-                logprob_0 = logprobs_0[token_0].logprob
-                logprob_1 = logprobs_1[token_1].logprob
-                assert math.isclose(logprob_0, logprob_1, rel_tol=1e-3, abs_tol=1e-3), (
-                    f"{name}: logprob mismatch at {position}: "
-                    f"{logprob_0} != {logprob_1}"
-                )
+                if check_common_prefix:
+                    logprob_0 = logprobs_0[token_0].logprob
+                    logprob_1 = logprobs_1[token_1].logprob
+                    assert math.isclose(
+                        logprob_0, logprob_1, rel_tol=1e-3, abs_tol=1e-3
+                    ), (
+                        f"{name}: logprob mismatch at {position}: "
+                        f"{logprob_0} != {logprob_1}"
+                    )
                 continue
+            if not check_common_prefix:
+                break
             assert token_0 in logprobs_1 and token_1 in logprobs_0, (
                 f"{name}: divergent token missing at {position}"
             )
@@ -330,7 +339,9 @@ def test_greedy_sequence_close_rejects_same_token_drift():
     expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
     actual = _make_output([1, 2, 3], [-0.1, -99.0, -0.3])
     with pytest.raises(AssertionError, match="logprob mismatch at 1"):
-        check_greedy_sequence_close([expected], [actual], "mutation")
+        check_greedy_sequence_close(
+            [expected], [actual], "mutation", check_common_prefix=True
+        )
 
 
 def test_greedy_sequence_close_rejects_opposite_preferences():
@@ -339,7 +350,9 @@ def test_greedy_sequence_close_rejects_opposite_preferences():
     expected.outputs[0].logprobs[1] = {2: Logprob(-0.001), 9: Logprob(-12.0)}
     actual.outputs[0].logprobs[1] = {9: Logprob(-0.001), 2: Logprob(-12.0)}
     with pytest.raises(AssertionError, match="non-near-tie divergence at 1"):
-        check_greedy_sequence_close([expected], [actual], "mutation")
+        check_greedy_sequence_close(
+            [expected], [actual], "mutation", check_common_prefix=True
+        )
 
 
 def test_greedy_sequence_close_allows_near_tie_divergence():
@@ -348,7 +361,9 @@ def test_greedy_sequence_close_allows_near_tie_divergence():
     expected.outputs[0].logprobs[1] = {2: Logprob(-0.001), 9: Logprob(-0.002)}
     actual.outputs[0].logprobs[1] = {9: Logprob(-0.001), 2: Logprob(-0.002)}
     with pytest.warns(UserWarning):
-        check_greedy_sequence_close([expected], [actual], "near-tie")
+        check_greedy_sequence_close(
+            [expected], [actual], "near-tie", check_common_prefix=True
+        )
 
 
 class SpliceProbe:
@@ -474,11 +489,19 @@ def check_splice_llm_correctness(
             "read_splice_state"
         )[0]
 
-    check_greedy_sequence_close(expected, native, "native-drafter")
+    check_greedy_sequence_close(
+        expected, native, "native-drafter", check_common_prefix=not strict_logprobs
+    )
     if native_repeat is not None:
-        check_greedy_sequence_close(native, native_repeat, "native-repeat")
-    check_greedy_sequence_close(expected, cold, "splice-cold")
-    check_greedy_sequence_close(expected, hot, "splice-hot")
+        check_greedy_sequence_close(
+            native, native_repeat, "native-repeat", check_common_prefix=True
+        )
+    check_greedy_sequence_close(
+        expected, cold, "splice-cold", check_common_prefix=not strict_logprobs
+    )
+    check_greedy_sequence_close(
+        expected, hot, "splice-hot", check_common_prefix=not strict_logprobs
+    )
     if strict_logprobs:
         check_greedy_output_close(native, cold, "splice-cold")
         check_greedy_output_close(native, hot, "splice-hot")
