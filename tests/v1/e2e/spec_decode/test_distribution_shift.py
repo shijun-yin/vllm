@@ -390,7 +390,7 @@ def check_splice_affected_positions(
             event_logprobs.append((kind, event, position, prefix, sampled_token))
 
     compared = {kind: 0 for kind in affected}
-    distribution_groups = []
+    distribution_groups: list[dict[str, Any]] = []
     grouped_kinds = defaultdict(set)
     for kind, groups in affected.items():
         for group in groups:
@@ -422,8 +422,13 @@ def check_splice_affected_positions(
                 "distinct_tokens": distinct_tokens,
                 "degrees_of_freedom": degrees_of_freedom,
                 "check_type": (
-                    "distribution" if degrees_of_freedom > 0 else "deterministic"
+                    "deterministic"
+                    if degrees_of_freedom == 0
+                    else "distribution"
+                    if check_numerical_equivalence
+                    else "distribution_unchecked"
                 ),
+                "numerical_equivalence_checked": check_numerical_equivalence,
             }
         )
     assert compared["accepted"] and compared["rejected"], (
@@ -434,7 +439,12 @@ def check_splice_affected_positions(
     expected = Counter(kind for kind, *_ in event_logprobs)
     logprob_errors = defaultdict(list)
     native_target_errors = defaultdict(list)
+    native_baseline_errors = defaultdict(list)
+    group_expected = Counter()
+    group_matches = defaultdict(Counter)
     for kind, event, position, prefix, candidate in event_logprobs:
+        group_key = kind, position, prefix
+        group_expected[group_key] += 1
         splice_logprob = _token_logprob(
             splice_outputs[event["request_id"]], position, candidate
         )
@@ -459,10 +469,40 @@ def check_splice_affected_positions(
             assert math.isfinite(error), f"Non-finite logprob error at {position}"
             logprob_errors[kind, mode].append(error)
             matched[kind, mode] += 1
+            group_matches[group_key][mode] += 1
         if "native" in reference_logprobs and "target" in reference_logprobs:
             native_target_errors[kind].append(
                 abs(reference_logprobs["native"] - reference_logprobs["target"])
             )
+        if "native" in reference_logprobs and "native_repeat" in reference_logprobs:
+            native_baseline_errors[kind].append(
+                abs(reference_logprobs["native"] - reference_logprobs["native_repeat"])
+            )
+    for group in distribution_groups:
+        position = group["position"]
+        prefix = tuple(group["prefix"])
+        group["logprob_coverage"] = {}
+        for kind in group["kinds"]:
+            key = kind, position, prefix
+            expected_count = group_expected[key]
+            coverage = {}
+            for mode in other_outputs:
+                matches = group_matches[key][mode]
+                ratio = matches / expected_count if expected_count else 0.0
+                coverage[mode] = {
+                    "matches": matches,
+                    "expected": expected_count,
+                    "coverage": ratio,
+                    "status": (
+                        "not_applicable"
+                        if not expected_count
+                        else "checked"
+                        if matches >= 10 and ratio >= 0.1
+                        else "insufficient_coverage"
+                    ),
+                }
+            group["logprob_coverage"][kind] = coverage
+
     matched_by_kind = {
         kind: {mode: matched[kind, mode] for mode in other_outputs} for kind in affected
     }
@@ -495,10 +535,24 @@ def check_splice_affected_positions(
             drift = max(errors, default=0.0)
             assert math.isfinite(drift)
             native_target_drift = max(native_target_errors[kind], default=0.0)
-            if check_numerical_equivalence:
+            native_baseline_drift = max(native_baseline_errors[kind], default=0.0)
+            numerical_checked = check_numerical_equivalence or mode in (
+                "native",
+                "native_repeat",
+            )
+            if numerical_checked:
                 assert drift <= 0.1, (
                     f"{kind} logprob drift at {mode}: {drift}; "
                     f"native/target drift: {native_target_drift}; errors={errors}"
+                )
+            if (
+                not check_numerical_equivalence
+                and mode == "native"
+                and native_baseline_errors[kind]
+            ):
+                assert native_baseline_drift <= 0.1, (
+                    f"{kind} native/native_repeat logprob drift: "
+                    f"{native_baseline_drift}"
                 )
             logprob_report[f"{kind}:{mode}"] = {
                 "reached": reached_positions[kind],
@@ -521,6 +575,15 @@ def check_splice_affected_positions(
                 ),
                 "max_absolute_error": drift if errors else None,
                 "native_target_max_absolute_error": native_target_drift,
+                "native_repeat_max_absolute_error": native_baseline_drift,
+                "numerical_equivalence_checked": numerical_checked,
+                "check_scope": (
+                    "batch_invariant"
+                    if check_numerical_equivalence
+                    else "native_logprob"
+                    if numerical_checked
+                    else "structure_only"
+                ),
             }
     return {
         "events": len(events),
@@ -617,6 +680,98 @@ def _splice_nonzero_start_case(logprob_position=None, accepted_token_mutation=Fa
         ],
     }
     return outputs_by_mode, _splice_probe_events(start=3)
+
+
+def _splice_random_rejected_case():
+    outputs_by_mode = {mode: [] for mode in ("target", "native", "splice")}
+    events = []
+    for index in range(100):
+        rejected_after = index < 50
+        sampled = 40 + index % 2
+        tokens = [1, 2, 3, 10, 21, 31, sampled]
+        if not rejected_after:
+            tokens[4] = 30 + index % 2
+        logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25]
+        for outputs in outputs_by_mode.values():
+            outputs.append(_splice_sequence_output(f"req-{index}", tokens, logprobs))
+        accepted = 3 if rejected_after else 1
+        events.append(
+            {
+                "request_id": f"req-{index}",
+                "request_lifecycle": f"lifecycle-{index}",
+                "proposal_seq": 0,
+                "start": 3,
+                "native_draft": [10, 20, 30, 32],
+                "draft": [10, 21, 31, 33],
+                "first_difference": 1,
+                "prefix_len": 1,
+                "accepted": accepted,
+                "verified": accepted + 1,
+                "rejected": True,
+            }
+        )
+    return outputs_by_mode, events
+
+
+def test_default_native_logprob_check_rejects_mutation():
+    outputs_by_mode, events = _splice_random_rejected_case()
+    for output in outputs_by_mode["splice"][:50]:
+        completion = output.outputs[0]
+        token = completion.token_ids[6]
+        completion.logprobs[6][token] = Logprob(-100.7)
+    with pytest.raises(AssertionError, match="rejected_after logprob drift at native"):
+        check_splice_affected_positions(
+            outputs_by_mode, events, check_numerical_equivalence=False
+        )
+
+
+def test_random_switch_requires_both_reference_coverages():
+    outputs_by_mode, events = _splice_random_rejected_case()
+    report = check_splice_affected_positions(outputs_by_mode, events)
+    report = validate_random_switch_coverage(
+        report,
+        numerical_equivalence=True,
+        required_random_groups=1,
+        required_rejected_after=10,
+    )
+    assert len(report["random_rejected_after_groups"]) == 1
+
+    for output in outputs_by_mode["native"][:50]:
+        output.outputs[0].logprobs[6] = {}
+    report = check_splice_affected_positions(outputs_by_mode, events)
+    with pytest.raises(AssertionError, match="rejected_after native"):
+        validate_random_switch_coverage(
+            report,
+            numerical_equivalence=True,
+            required_random_groups=1,
+            required_rejected_after=10,
+        )
+
+
+def test_default_reports_distribution_check_scope():
+    outputs_by_mode, events = _splice_random_rejected_case()
+    report = check_splice_affected_positions(
+        outputs_by_mode, events, check_numerical_equivalence=False
+    )
+    report = validate_random_switch_coverage(
+        report,
+        numerical_equivalence=False,
+        required_random_groups=1,
+        required_rejected_after=10,
+    )
+    assert report["random_rejected_after_groups"] == []
+    assert report["logprobs"]["rejected_after:target"]["check_scope"] == (
+        "structure_only"
+    )
+    assert report["logprobs"]["rejected_after:native"]["check_scope"] == (
+        "native_logprob"
+    )
+    rejected_groups = [
+        group
+        for group in report["distribution_groups"]
+        if "rejected_after" in group["kinds"]
+    ]
+    assert rejected_groups[0]["check_type"] == "distribution_unchecked"
 
 
 def test_splice_affected_logprobs_rejects_mutation():
@@ -938,6 +1093,56 @@ def test_splice_affected_allows_valid_multiple_rounds():
     assert report["unique_rounds"] == 21
 
 
+def validate_random_switch_coverage(
+    report,
+    *,
+    numerical_equivalence,
+    required_random_groups,
+    required_rejected_after,
+):
+    random_groups = [
+        group
+        for group in report["distribution_groups"]
+        if group["degrees_of_freedom"] > 0
+        and group["distinct_tokens"]["target"] > 1
+        and group["distinct_tokens"]["splice"] > 1
+    ]
+    assert len(random_groups) >= required_random_groups, (
+        f"Insufficient random affected distribution groups: {len(random_groups)}"
+    )
+    random_rejected_after = []
+    for group in random_groups:
+        if "rejected_after" not in group["kinds"]:
+            continue
+        coverage = group["logprob_coverage"]["rejected_after"]
+        if (
+            numerical_equivalence
+            and group["distinct_tokens"]["native"] > 1
+            and all(
+                coverage[mode]["status"] == "checked" for mode in ("native", "target")
+            )
+        ):
+            random_rejected_after.append(group)
+    report["random_distribution_groups"] = len(random_groups)
+    report["random_rejected_after_groups"] = random_rejected_after
+    report["numerical_equivalence_checked"] = numerical_equivalence
+
+    visible_rejected_after = report["visible_positions"].get("rejected_after", 0)
+    assert visible_rejected_after >= required_rejected_after, (
+        f"Insufficient visible rejected_after positions: {visible_rejected_after}"
+    )
+    if required_rejected_after:
+        for mode in ("native", "target"):
+            stats = report["logprobs"][f"rejected_after:{mode}"]
+            assert stats["matches"] >= required_rejected_after, (
+                f"Insufficient rejected_after {mode} matches: {stats['matches']}"
+            )
+            assert stats["coverage"] >= 0.1 and stats["status"] == "checked", (
+                f"Insufficient rejected_after {mode} coverage: {stats}"
+            )
+    return report
+
+
 def check_splice_real_switch_sampling(
     async_scheduling,
     batch_invariant,
@@ -977,11 +1182,11 @@ def check_splice_real_switch_sampling(
     model = "Qwen/Qwen3-4B-FP8" if current_platform.is_cuda() else "Qwen/Qwen3-4B"
     outputs_by_mode = {}
     splice_events = []
-    for mode, config in (
-        ("target", None),
-        ("native", native_config),
-        ("splice", splice_config),
-    ):
+    modes = [("target", None), ("native", native_config)]
+    if not batch_invariant:
+        modes.append(("native_repeat", native_config))
+    modes.append(("splice", splice_config))
+    for mode, config in modes:
         runner_kwargs = {}
         if mode == "splice":
             runner_kwargs["worker_extension_cls"] = f"{__name__}.SpliceSamplingProbe"
@@ -1030,23 +1235,11 @@ def check_splice_real_switch_sampling(
         check_numerical_equivalence=batch_invariant,
         allow_async_terminal_trim=async_scheduling,
     )
-    random_groups = [
-        group
-        for group in report["distribution_groups"]
-        if group["degrees_of_freedom"] > 0
-        and group["distinct_tokens"]["target"] > 1
-        and group["distinct_tokens"]["splice"] > 1
-    ]
-    assert len(random_groups) >= required_random_groups, (
-        f"Insufficient random affected distribution groups: {len(random_groups)}"
-    )
-    visible_rejected_after = report["visible_positions"].get("rejected_after", 0)
-    assert visible_rejected_after >= required_rejected_after, (
-        f"Insufficient visible rejected_after positions: {visible_rejected_after}"
-    )
-    rejected_after = report["logprobs"]["rejected_after:target"]["matches"]
-    assert rejected_after >= required_rejected_after, (
-        f"Insufficient rejected_after target matches: {rejected_after}"
+    report = validate_random_switch_coverage(
+        report,
+        numerical_equivalence=batch_invariant,
+        required_random_groups=required_random_groups,
+        required_rejected_after=required_rejected_after,
     )
     report.update(
         batch_invariant=envs.VLLM_BATCH_INVARIANT,

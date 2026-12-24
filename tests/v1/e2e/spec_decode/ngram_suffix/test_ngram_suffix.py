@@ -212,13 +212,36 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
         assert num_unfiltered_below > 0
 
 
-def check_greedy_sequence_close(expected, actual, name):
+def check_greedy_sequence_close(expected, actual, name, near_tie_tol=0.1):
     assert len(expected) == len(actual)
     for expected_output, actual_output in zip(expected, actual, strict=True):
         expected_completion = expected_output.outputs[0]
         actual_completion = actual_output.outputs[0]
         assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
         assert expected_completion.finish_reason == actual_completion.finish_reason
+        for position, (token_0, token_1) in enumerate(
+            zip(expected_completion.token_ids, actual_completion.token_ids)
+        ):
+            logprobs_0 = expected_completion.logprobs[position]
+            logprobs_1 = actual_completion.logprobs[position]
+            if token_0 == token_1:
+                logprob_0 = logprobs_0[token_0].logprob
+                logprob_1 = logprobs_1[token_1].logprob
+                assert math.isclose(logprob_0, logprob_1, rel_tol=1e-3, abs_tol=1e-3), (
+                    f"{name}: logprob mismatch at {position}: "
+                    f"{logprob_0} != {logprob_1}"
+                )
+                continue
+            assert token_0 in logprobs_1 and token_1 in logprobs_0, (
+                f"{name}: divergent token missing at {position}"
+            )
+            margin_0 = logprobs_0[token_0].logprob - logprobs_0[token_1].logprob
+            margin_1 = logprobs_1[token_1].logprob - logprobs_1[token_0].logprob
+            assert abs(margin_0) <= near_tie_tol and abs(margin_1) <= near_tie_tol, (
+                f"{name}: non-near-tie divergence at {position}: "
+                f"margins {margin_0} and {margin_1}"
+            )
+            break
         check_logprobs_close(
             outputs_0_lst=[
                 (
@@ -236,6 +259,7 @@ def check_greedy_sequence_close(expected, actual, name):
             ],
             name_0="target",
             name_1=name,
+            near_tie_tol=near_tie_tol,
         )
 
 
@@ -300,6 +324,31 @@ def test_greedy_output_close_rejects_late_mutation():
     different_logprob = _make_output([1, 2, 3], [-0.1, -0.2, -0.5])
     with pytest.raises(AssertionError, match="logprob mismatch at 2"):
         check_greedy_output_close([expected], [different_logprob], "mutation")
+
+
+def test_greedy_sequence_close_rejects_same_token_drift():
+    expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
+    actual = _make_output([1, 2, 3], [-0.1, -99.0, -0.3])
+    with pytest.raises(AssertionError, match="logprob mismatch at 1"):
+        check_greedy_sequence_close([expected], [actual], "mutation")
+
+
+def test_greedy_sequence_close_rejects_opposite_preferences():
+    expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
+    actual = _make_output([1, 9, 99], [-0.1, -0.2, -0.3])
+    expected.outputs[0].logprobs[1] = {2: Logprob(-0.001), 9: Logprob(-12.0)}
+    actual.outputs[0].logprobs[1] = {9: Logprob(-0.001), 2: Logprob(-12.0)}
+    with pytest.raises(AssertionError, match="non-near-tie divergence at 1"):
+        check_greedy_sequence_close([expected], [actual], "mutation")
+
+
+def test_greedy_sequence_close_allows_near_tie_divergence():
+    expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
+    actual = _make_output([1, 9, 99], [-0.1, -0.2, -0.3])
+    expected.outputs[0].logprobs[1] = {2: Logprob(-0.001), 9: Logprob(-0.002)}
+    actual.outputs[0].logprobs[1] = {9: Logprob(-0.001), 2: Logprob(-0.002)}
+    with pytest.warns(UserWarning):
+        check_greedy_sequence_close([expected], [actual], "near-tie")
 
 
 class SpliceProbe:
@@ -401,6 +450,15 @@ def check_splice_llm_correctness(
     ) as runner:
         native = generate(runner)
 
+    native_repeat = None
+    if not strict_logprobs:
+        with vllm_runner(
+            model,
+            speculative_config=native_config,
+            **common,
+        ) as runner:
+            native_repeat = generate(runner)
+
     with vllm_runner(
         model,
         speculative_config=speculative_config,
@@ -417,6 +475,8 @@ def check_splice_llm_correctness(
         )[0]
 
     check_greedy_sequence_close(expected, native, "native-drafter")
+    if native_repeat is not None:
+        check_greedy_sequence_close(native, native_repeat, "native-repeat")
     check_greedy_sequence_close(expected, cold, "splice-cold")
     check_greedy_sequence_close(expected, hot, "splice-hot")
     if strict_logprobs:
