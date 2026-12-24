@@ -233,7 +233,7 @@ def check_greedy_sequence_close(
                     logprob_0 = logprobs_0[token_0].logprob
                     logprob_1 = logprobs_1[token_1].logprob
                     assert math.isclose(
-                        logprob_0, logprob_1, rel_tol=1e-3, abs_tol=1e-3
+                        logprob_0, logprob_1, rel_tol=1e-3, abs_tol=near_tie_tol
                     ), (
                         f"{name}: logprob mismatch at {position}: "
                         f"{logprob_0} != {logprob_1}"
