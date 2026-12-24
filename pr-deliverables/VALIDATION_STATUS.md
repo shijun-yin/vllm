@@ -1,36 +1,29 @@
-# Validation status — ca1ea7370b
+# Validation status — b34bcdf6ea (WIP)
 
-## Completed
+## Completed in this round
 
-- Final affected-position CPU suite: `24 passed, 19 deselected in 11.44s`; the independently applied patch also passes `24 passed, 19 deselected in 11.23s`.
-- Position/lifecycle checks cover accepted-prefix visibility, nonnegative starts, length limits, lifecycle/output identity, strictly increasing rounds, committed-position progression, and bounded stop/length terminal trimming. Async fully trimmed rounds require a terminal finish reason and remain bounded by the draft width.
-- K3 real-switch sampling passes all four default/batch-invariant and sync/async configurations with the current checker. Fixed-prompt K15 also passes all four configurations in the final unified regression.
-- Random K15 passes all four configurations with 1000 independent samples per engine. Every configuration has at least one genuine random distribution group and `unvalidated_categories=[]`.
-  - Default sync: 17 visible and 17 target-paired `rejected_after` positions in the final hard-threshold run.
-  - Default async: 40 visible and 40 target-paired `rejected_after` positions.
-  - Batch-invariant sync/async: 46 visible and 46 target-paired `rejected_after` positions each, with zero maximum absolute logprob error.
-- The earlier default-sync distribution difference was isolated to the default non-batch-invariant baseline. A native-only `max_num_seqs=256` versus `128` control changes token counts from 555/445 to 653/347 (`p=7.440168876962717e-06`) without splice. Native/target logprob drift also exactly matches splice/target drift in the affected positions. Distribution and numerical logprob-equivalence assertions therefore apply to batch-invariant runs; default runs still enforce real affected positions, finite logprobs, pairing coverage, random groups, and rejected-after target counts. Actual default errors and native baselines remain in the reports.
-- Result validation checks actual speculative configuration, per-request counts, spec metrics, and acceptance-length recomputation. All 24 Python 3.14.4 N/L/S JSON files pass and regenerate a byte-identical report; N/L swaps and wrong-code inputs are rejected.
-- Final patch SHA-256 is `056fa4ee62a7c091d3e5835ee5e3d088f4ab12fcaf46da32da80dd07af4f0b4b`. Applying it to clean `fcdb8ddb8c` produces target tree `111016d8c4c8749f425f5ff8ca02df10773c40a3`, matching `ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa`, and collects all 12 real-switch cases.
-- Ruff, formatting, typos, type checks, CI tethering, and other applicable pre-commit hooks pass on the final test file.
+- A1/A2 shared-corpus candidate fixes are implemented. Candidate starts and continuations must belong to the response of the same current document. Index document IDs, matched-source ownership, response eligibility, and one-position-one-vote are checked before ranking.
+- The new prompt-drafting and stale-document tie regressions fail on `ca1ea7370b` as expected (`3 failed, 1 passed`). With the fix, all 40 suffix kernel tests and all 57 hybrid/suffix tests pass.
+- B1/B2 CPU checks: `27 passed, 19 deselected`. Default now checks splice/native logprob drift and native/native_repeat drift, marks target-only checks as `structure_only`, and reports distribution groups as `distribution_unchecked` when no distribution assertion runs. Random K15 requires both native and target rejected-after coverage and separately reports the randomness/rejected-after/numerical-check intersection.
+- B3 comparator CPU checks: `4 passed, 10 deselected`. DFlash2 batch comparison now checks common-prefix selected-token values and requires near-tie margins on both sides of a divergence. MTP and DFlash2 single-request pass; the two other splice E2E cases pass.
+- C archive validation covers wave names, timestamp ordering, output throughput, draft counters, actual splice prefix/min-match, device, and warmup. All 24 original Python 3.14.4 results pass and regenerate a byte-identical report. Nine protocol mutations plus N/L swap and wrong-code inputs are rejected.
+- D documentation now states that globally decayed sparse buckets can remain in cold-start routing; the quality threshold is not a hard guarantee for low-frequency buckets.
+- Patch SHA-256 is `2bec43d4a28bcd1d030d2ecea14c1c813c79d6c14e13f11730105378bd2ac93e`. Applying it to clean `fcdb8ddb8c` produces target tree `5e272a0cc7e3cd8b6fe910fcbc75f84ebddbc452`, matching `b34bcdf6eaabc821e938b3991a5d167aa93efdc8`.
 
-## Scope and remaining human work
+## Open validation issue
 
-The production implementation is unchanged from `7702b96c4f`; subsequent commits change tests only. Existing Python 3.14.4 performance evidence therefore remains applicable. Repeated-request corpus gains are supported, but independent same-domain request generalization is not established and is not claimed.
+DFlash2 `max_num_seqs=2` is not resolved. The native/native_repeat comparison passes the current `0.1` check, but target/native diverges at position 34 with margins `0.125` and `0.12499994039535522`. The threshold was not widened to obtain a pass. The latest run only reordered the native baseline check first to establish this evidence.
 
-The branch is ready for human line-by-line review and submission. No upstream PR has been created. The human submitter must review the change and rerun the relevant tests as required by vLLM's contribution policy.
+The current-commit random K15 suite and N/L/S performance matrix have not run. Earlier random K15 results at `ca1ea7370b` and performance results at `7702b96c4f` remain archived, but they are not validation of this candidate. Do not submit the current branch as a final PR.
 
 ## Evidence
 
-- `h20_results/p13-k15-random-default-sync-native-batch.log`
-- `h20_results/p15-k15-random-default-sync-native-target.log`
-- `h20_results/p20-k15-random-city-food-default-sync.log`
-- `h20_results/p21-k15-random-city-food-remaining.log`
-- `h20_results/p22-final-sampling-regression.log`
-- `h20_results/p23-k3-stop-trim-regression.log`
-- `h20_results/p25-k3-async-terminal-trim.log`
-- `h20_results/p26-final-synthetic.log`
-- `h20_results/p26-final-precommit.log`
-- `h20_results/p26-patch-synthetic.log`
-- `h20_results/p26-patch-collect.log`
+- `h20_results/p27-a-fix-before.log`
+- `h20_results/p27-sampling-cpu-checks.log`
+- `h20_results/p27-dflash2-cpu-checks.log`
+- `h20_results/p27-benchmark-protocol-checks.log`
+- `h20_results/p28-splice-e2e.log`
+- `h20_results/p28b-splice-e2e-rerun.log`
+- `h20_results/p28c-dflash2-batch.log`
+- `h20_results/p28d-dflash2-native-repeat.log`
 - `pr-performance-nls-py314/PERFORMANCE.md`

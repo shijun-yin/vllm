@@ -1,0 +1,71 @@
+/root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+Running 4 items in this shard
+FF.F                                                                     [100%]
+=================================== FAILURES ===================================
+______________ test_hybrid_corpus_candidates_start_in_response[1] ______________
+
+min_match = 1
+
+    @pytest.mark.parametrize("min_match", [1, 2, 4])
+    def test_hybrid_corpus_candidates_start_in_response(min_match):
+        spec, rs = _make(3, 8, 2, 128, corpus_tokens=1024, min_match=min_match)
+        _set(rs, 0, [11, 12, 13], [21, 22, 23])
+        _finish(spec, rs, {"done": 0})
+        _set(rs, 1, [9, 11], [])
+        query_prefix = torch.tensor([[12]], dtype=torch.int64, device=DEVICE)
+        drafts, num_valid = _propose(spec, rs, [1], hybrid=(query_prefix, 1, 2))
+>       assert num_valid[0] == 0
+E       assert np.int32(2) == 0
+
+tests/v1/spec_decode/test_suffix_speculator.py:215: AssertionError
+______________ test_hybrid_corpus_candidates_start_in_response[2] ______________
+
+min_match = 2
+
+    @pytest.mark.parametrize("min_match", [1, 2, 4])
+    def test_hybrid_corpus_candidates_start_in_response(min_match):
+        spec, rs = _make(3, 8, 2, 128, corpus_tokens=1024, min_match=min_match)
+        _set(rs, 0, [11, 12, 13], [21, 22, 23])
+        _finish(spec, rs, {"done": 0})
+        _set(rs, 1, [9, 11], [])
+        query_prefix = torch.tensor([[12]], dtype=torch.int64, device=DEVICE)
+        drafts, num_valid = _propose(spec, rs, [1], hybrid=(query_prefix, 1, 2))
+>       assert num_valid[0] == 0
+E       assert np.int32(2) == 0
+
+tests/v1/spec_decode/test_suffix_speculator.py:215: AssertionError
+__________ test_corpus_wrap_votes_only_for_current_document[separate] __________
+
+same_batch = False
+
+    @pytest.mark.parametrize("same_batch", [False, True], ids=["separate", "same-batch"])
+    def test_corpus_wrap_votes_only_for_current_document(same_batch):
+        spec, rs = _make(3, 8, 4, 128, corpus_tokens=14)
+        continuations = ([30, 31], [40, 41], [50, 51])
+        if same_batch:
+            for slot, cont in enumerate(continuations):
+                _set(rs, slot, [11], [12, 13, 21, *cont])
+            _finish(spec, rs, {f"d{slot}": slot for slot in range(3)})
+        else:
+            for slot, cont in enumerate(continuations):
+                _set(rs, 0, [11], [12, 13, 21, *cont])
+                _finish(spec, rs, {f"d{slot}": 0})
+        _set(rs, 3, [], [11, 12, 13])
+        query_prefix = torch.tensor([[21]], dtype=torch.int64, device=DEVICE)
+        drafts, num_valid = _propose(spec, rs, [3], hybrid=(query_prefix, 1, 2))
+        assert num_valid[0] == 2
+>       assert drafts[0].tolist() == [50, 51]
+E       assert [40, 41] == [50, 51]
+E         
+E         At index 0 diff: 40 != 50
+E         Use -v to get more diff
+
+tests/v1/spec_decode/test_suffix_speculator.py:296: AssertionError
+=========================== short test summary info ============================
+FAILED tests/v1/spec_decode/test_suffix_speculator.py::test_hybrid_corpus_candidates_start_in_response[1]
+FAILED tests/v1/spec_decode/test_suffix_speculator.py::test_hybrid_corpus_candidates_start_in_response[2]
+FAILED tests/v1/spec_decode/test_suffix_speculator.py::test_corpus_wrap_votes_only_for_current_document[separate]
+3 failed, 1 passed, 36 deselected in 3.51s

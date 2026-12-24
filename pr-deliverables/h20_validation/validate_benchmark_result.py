@@ -61,6 +61,10 @@ def validate_payload(payload, expected=None):
         assert payload.get(key) == value, (
             f"Result manifest mismatch for {key}: {payload.get(key)!r} != {value!r}"
         )
+    assert payload["device_name"], "Missing device name"
+    assert payload["warmup_wave"] is True, "Warmup wave is required"
+    assert payload["hot_rounds"] >= 0
+    assert payload["measurement_waves_per_dataset"] == payload["hot_rounds"] + 1
     spec = payload["speculative_config"]
     if payload["mode"] == "no_spec":
         assert spec is None
@@ -70,6 +74,10 @@ def validate_payload(payload, expected=None):
         assert spec["suffix_decoding_corpus_tokens"] == payload["corpus_tokens"]
         if payload["mode"] == "splice":
             assert spec.get("suffix_hybrid_mode") == "splice"
+            assert spec.get("suffix_hybrid_prefix_length") == payload["prefix_len"]
+            assert spec.get("suffix_hybrid_min_match_length", 4) == payload.get(
+                "suffix_hybrid_min_match_length", 4
+            )
         else:
             assert "suffix_hybrid_mode" not in spec
         if payload["family"] == "dflash":
@@ -82,16 +90,40 @@ def validate_payload(payload, expected=None):
         assert len(result["prompt_tokens"]) == payload["num_prompts"], dataset
         assert len(result["prompt_sha256"]) == 64, dataset
         assert len(result["dataset_sha256"]) == 64, dataset
-        assert len(result["waves"]) == payload["measurement_waves_per_dataset"], dataset
+        waves = result["waves"]
+        assert len(waves) == payload["measurement_waves_per_dataset"], dataset
+        expected_names = ["cold"] + [
+            f"hot-{index}" for index in range(1, payload["hot_rounds"] + 1)
+        ]
+        assert [wave["wave"] for wave in waves] == expected_names, dataset
         if payload["history_offset"] is not None:
             assert len(result["history_ids"]) == payload["num_prompts"], dataset
             assert not set(result["ids"]) & set(result["history_ids"]), dataset
             assert result["history_wave"] is not None, dataset
-        for wave in result["waves"]:
-            assert wave["seconds"] > 0, dataset
-            assert wave["output_tokens"] > 0, dataset
+        previous_end = None
+        for wave in waves:
+            start = wave["start_timestamp"]
+            end = wave["end_timestamp"]
+            seconds = wave["seconds"]
+            assert all(math.isfinite(value) for value in (start, end, seconds)), dataset
+            assert start < end and seconds > 0, dataset
+            assert math.isclose(seconds, end - start, rel_tol=1e-9, abs_tol=1e-4), (
+                dataset
+            )
+            if previous_end is not None:
+                assert start >= previous_end, dataset
+            previous_end = end
+            output_tokens = wave["output_tokens"]
+            assert output_tokens > 0, dataset
+            assert math.isclose(
+                output_tokens / seconds,
+                wave["output_tokens_per_second"],
+                rel_tol=1e-9,
+                abs_tol=1e-9,
+            ), dataset
             assert len(wave["token_counts"]) == payload["num_prompts"], dataset
-            assert sum(wave["token_counts"]) == wave["output_tokens"], dataset
+            assert all(count >= 0 for count in wave["token_counts"]), dataset
+            assert sum(wave["token_counts"]) == output_tokens, dataset
             assert len(wave["token_hashes"]) == payload["num_prompts"], dataset
             assert sum(wave["finish_reasons"].values()) == payload["num_prompts"], (
                 dataset
@@ -101,22 +133,32 @@ def validate_payload(payload, expected=None):
                 drafts = metrics["vllm:spec_decode_num_drafts"]
                 draft_tokens = metrics["vllm:spec_decode_num_draft_tokens"]
                 accepted = metrics["vllm:spec_decode_num_accepted_tokens"]
-                assert drafts >= 0 and draft_tokens >= 0, dataset
-                assert 0 <= accepted <= draft_tokens, dataset
-                if drafts:
-                    assert math.isclose(
-                        accepted / drafts,
-                        wave["accepted_per_draft"],
-                        rel_tol=1e-9,
-                        abs_tol=1e-9,
-                    ), dataset
-                if draft_tokens:
-                    assert math.isclose(
-                        accepted / draft_tokens,
-                        wave["draft_token_acceptance"],
-                        rel_tol=1e-9,
-                        abs_tol=1e-9,
-                    ), dataset
+                assert all(
+                    math.isfinite(value) and value >= 0
+                    for value in (drafts, draft_tokens, accepted)
+                ), dataset
+                assert accepted <= draft_tokens, dataset
+                assert draft_tokens <= payload["num_speculative_tokens"] * drafts, (
+                    dataset
+                )
+                if drafts == 0:
+                    assert draft_tokens == accepted == 0, dataset
+                if draft_tokens == 0:
+                    assert accepted == 0, dataset
+                expected_al = accepted / drafts if drafts else 0.0
+                assert math.isclose(
+                    expected_al,
+                    wave["accepted_per_draft"],
+                    rel_tol=1e-9,
+                    abs_tol=1e-9,
+                ), dataset
+                expected_acceptance = accepted / draft_tokens if draft_tokens else 0.0
+                assert math.isclose(
+                    expected_acceptance,
+                    wave["draft_token_acceptance"],
+                    rel_tol=1e-9,
+                    abs_tol=1e-9,
+                ), dataset
         if payload["mode"] == "splice":
             stats = result["hybrid_stats"]
             for key in (

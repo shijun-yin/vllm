@@ -1,21 +1,22 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa",
-  "target_tree_sha": "111016d8c4c8749f425f5ff8ca02df10773c40a3",
+  "target_sha": "b34bcdf6eaabc821e938b3991a5d167aa93efdc8",
+  "target_tree_sha": "5e272a0cc7e3cd8b6fe910fcbc75f84ebddbc452",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "056fa4ee62a7c091d3e5835ee5e3d088f4ab12fcaf46da32da80dd07af4f0b4b",
+  "patch_sha256": "2bec43d4a28bcd1d030d2ecea14c1c813c79d6c14e13f11730105378bd2ac93e",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "synthetic_tests": "24 passed, 19 deselected in 11.23s",
-    "real_switch_collection": "12/43 tests collected (31 deselected)",
-    "k3_real_switch": "All four configurations passed with the current checker (staged sync/async runs)",
-    "fixed_prompt_k15_real_switch": "All four configurations passed in the final unified regression",
-    "random_k15_real_switch": "All four configurations passed; 17/40 default and 46/46 invariant rejected_after target matches",
-    "default_numerical_baseline": "Native-only controls reproduce default-mode distribution and logprob differences; numerical-equivalence assertions are scoped to batch-invariant runs",
-    "performance_python": "Python 3.14.4; 24/24 N/L/S runs completed with matching manifests",
-    "performance_validation": "All 24 results pass stricter validation and regenerate a byte-identical report",
-    "submission_status": "Ready for human review; not submitted"
+    "shared_candidate_regressions_before_fix": "3 failed, 1 passed: prompt drafting and stale-document tie reproduced",
+    "shared_candidate_regressions_after_fix": "40 suffix kernel tests passed; 57 hybrid/suffix tests passed",
+    "sampling_cpu_checks": "27 passed, 19 deselected",
+    "dflash2_comparator_cpu_checks": "4 passed, 10 deselected",
+    "splice_e2e": "MTP and DFlash2 single-request passed; two other splice E2E cases passed",
+    "dflash2_batch_status": "WIP: native/native_repeat passed the 0.1 check, but target/native diverged with margins 0.125; threshold was not widened",
+    "random_k15_current_commit": "not run; previous ca1ea7370b evidence is archived separately",
+    "performance_current_commit": "not run; Python 3.14.4 results at 7702b96c4f are historical for this candidate",
+    "performance_validation": "All 24 archived results pass stricter protocol validation and regenerate a byte-identical report; nine protocol mutations plus N/L swap and wrong code are rejected",
+    "submission_status": "WIP only; DFlash2 batch comparison and current-commit random/performance validation remain open"
   }
 }

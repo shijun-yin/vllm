@@ -39,6 +39,8 @@ def load(batch, seed, mode):
     assert payload["prefix_len"] == 1
     assert payload["num_speculative_tokens"] == 15
     assert payload["hot_rounds"] == 2
+    assert payload["warmup_wave"] is True
+    assert payload["device_name"] == "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
     return payload
 
 
@@ -77,6 +79,8 @@ for batch, seeds in SEEDS.items():
                 run["dataset_manifest_sha256"],
                 run["python_version"],
                 run["dependency_manifest_sha256"],
+                run["device_name"],
+                run["warmup_wave"],
             )
             for run in runs.values()
         }

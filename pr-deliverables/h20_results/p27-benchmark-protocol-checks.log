@@ -1,0 +1,14 @@
+ORIGINAL_RESULTS_VALID 24
+MUTATION_REJECTED zero_drafts: speed_rag
+MUTATION_REJECTED duplicate_hot_wave: speed_rag
+MUTATION_REJECTED swapped_wave_labels: speed_rag
+MUTATION_REJECTED wrong_min_match: 
+MUTATION_REJECTED wrong_prefix: 
+MUTATION_REJECTED wrong_device: Result manifest mismatch for device_name: 'mutated' != 'NVIDIA GeForce RTX 5070 Ti Laptop GPU'
+MUTATION_REJECTED warmup_disabled: Warmup wave is required
+MUTATION_REJECTED wrong_throughput: speed_rag
+MUTATION_REJECTED excess_draft_tokens: speed_rag
+BENCHMARK_PROTOCOL_MUTATIONS_OK
+NLS_ORIGINAL_REPORT_IDENTICAL
+SUMMARY_MUTATION_REJECTED_NL_SWAP
+SUMMARY_MUTATION_REJECTED_WRONG_CODE

@@ -23,7 +23,7 @@ index 0d65a28d33..1eb1e34071 100644
        - vllm/v1/worker/gpu/sample/
        - vllm/v1/worker/gpu/spec_decode/
 diff --git a/docs/features/speculative_decoding/README.md b/docs/features/speculative_decoding/README.md
-index 7ca649de11..681841ab72 100644
+index 7ca649de11..4e4a34d5e0 100644
 --- a/docs/features/speculative_decoding/README.md
 +++ b/docs/features/speculative_decoding/README.md
 @@ -18,6 +18,7 @@ vLLM supports a variety of methods of speculative decoding. Model-based methods
@@ -34,7 +34,7 @@ index 7ca649de11..681841ab72 100644
  - [Hidden State Extraction](extract_hidden_states.md)
  - [Custom Speculators (Experimental)](#custom-speculators-experimental)
  - [Dynamic Speculative Decoding](dynamic_speculative_decoding.md)
-@@ -87,6 +88,87 @@ Draft sampling defaults to `greedy`; set `draft_sample_method` to
+@@ -87,6 +88,90 @@ Draft sampling defaults to `greedy`; set `draft_sample_method` to
  Set `enable_adaptive_verification` to `true` in the speculative config to
  enable [adaptive verification](adaptive_verification.md).
  
@@ -96,7 +96,10 @@ index 7ca649de11..681841ab72 100644
 +become other requests' candidates; request-local matching is unaffected. Set
 +`suffix_hybrid_min_expected_accepted` to add an expected acceptance
 +threshold after the statistics mature. Counts are halved every
-+`suffix_hybrid_stats_half_life` feedback steps (default 1024).
++`suffix_hybrid_stats_half_life` feedback steps (default 1024). Both maturity
++counters decay on this global schedule. Sparse buckets can therefore remain in
++cold-start routing instead of reaching a sustained quality comparison; the
++expected-acceptance threshold is not a hard guarantee for low-frequency buckets.
 +`suffix_hybrid_exploration_interval` is disabled by default. A positive interval
 +N inverts the mature routing decision every N steps per batch row, collecting
 +fresh comparison samples for both routes. Exploration still requires a valid
@@ -116,17 +119,25 @@ index 7ca649de11..681841ab72 100644
 +not guaranteed to be reproducible across unrelated traffic even when
 +`suffix_decoding_corpus_tokens=0`; that setting disables token-corpus sharing,
 +not routing-statistic sharing. Splice retains a dense GPU token history, so
-+account for `max_num_seqs * max_model_len * 4` bytes in addition to the corpus
-+and lookup scratch space.
++account for `max_num_seqs * max_model_len * 4` bytes in addition to the corpus,
++its per-token document metadata, and lookup scratch space.
 +
  ## Custom Speculators (Experimental)
  
  You can plug in your own speculator by registering it as a speculative method
 diff --git a/docs/features/speculative_decoding/suffix.md b/docs/features/speculative_decoding/suffix.md
-index 65194672f6..2fe6fb8e8f 100644
+index 65194672f6..86c69388d4 100644
 --- a/docs/features/speculative_decoding/suffix.md
 +++ b/docs/features/speculative_decoding/suffix.md
-@@ -40,7 +40,7 @@ The longer match wins. The draft always has `num_speculative_tokens` tokens; slo
+@@ -33,14 +33,14 @@ for output in outputs:
+ Suffix decoding runs on the GPU and works with async scheduling. It builds on [`ngram_gpu`](n_gram.md):
+ 
+ - Each request is matched against its own prompt and output using the longest matching suffix, up to `suffix_decoding_max_tree_depth` tokens, rather than a fixed n-gram window.
+-- Responses of finished requests are kept in a GPU corpus (`suffix_decoding_corpus_tokens`, 1M tokens by default, oldest first out; `suffix_decoding_max_cached_requests: 0` disables it). Each step, every request looks up candidate positions in the corpus by its last 2 and last 4 tokens and extends them to the longest suffix match (so corpus matching needs `suffix_decoding_max_tree_depth` of at least 2); the continuation is chosen by how often each next token follows those matches.
++- Responses of finished requests are kept in a GPU corpus (`suffix_decoding_corpus_tokens`, 1M tokens by default, oldest first out; `suffix_decoding_max_cached_requests: 0` disables it). Up to three prompt tokens are retained only as matching context: candidate starts and continuations must belong to the response of the same current document. Overwritten or otherwise stale index entries are rejected before voting, and each physical position votes only once. Each step, every request looks up candidate positions in the corpus by its last 2 and last 4 tokens and extends them to the longest suffix match (so corpus matching needs `suffix_decoding_max_tree_depth` of at least 2); the continuation is chosen by how often each next token follows those matches, with ties going to the newest valid document.
+ 
+ The longer match wins. The draft always has `num_speculative_tokens` tokens; slots without a match are filled with the last sampled token. Without adaptive verification (below), every slot is verified, so keep `num_speculative_tokens` moderate (the default is `8`). `suffix_decoding_max_spec_factor` and `suffix_decoding_min_token_prob` are deprecated and have no effect.
+ 
  Seeded sampling isn't reproducible with suffix decoding: drafts come from previously finished requests, and with adaptive verification the number of verified slots depends on the batch. For reproducible seeded sampling, set `suffix_decoding_corpus_tokens: 0` and leave adaptive verification off.
  
  !!! warning "The corpus is shared"
@@ -496,7 +507,7 @@ index 801ca05bc1..df61fbc9d5 100644
      scheduler.grammar_compile_error_reqs = {}
      scheduler.encoder_cache_mismatch_reqs = set()
 diff --git a/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py b/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py
-index 8113a0b2cb..9f371a6778 100644
+index 8113a0b2cb..f40ccd30d9 100644
 --- a/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py
 +++ b/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py
 @@ -2,12 +2,16 @@
@@ -526,19 +537,51 @@ index 8113a0b2cb..9f371a6778 100644
  
  @pytest.fixture
  def disable_vllm_compile_cache_on_rocm(request: pytest.FixtureRequest) -> None:
-@@ -203,3 +210,356 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
+@@ -203,3 +210,439 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
          unfiltered, _ = generate(prompts, SamplingParams(**stochastic))
          num_unfiltered_below = num_below_min_p(unfiltered)
          assert num_unfiltered_below > 0
 +
 +
-+def check_greedy_sequence_close(expected, actual, name):
++def check_greedy_sequence_close(
++    expected, actual, name, near_tie_tol=None, check_common_prefix=False
++):
++    if near_tie_tol is None:
++        near_tie_tol = 0.1 if check_common_prefix else 0.0
 +    assert len(expected) == len(actual)
 +    for expected_output, actual_output in zip(expected, actual, strict=True):
 +        expected_completion = expected_output.outputs[0]
 +        actual_completion = actual_output.outputs[0]
 +        assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
 +        assert expected_completion.finish_reason == actual_completion.finish_reason
++        for position, (token_0, token_1) in enumerate(
++            zip(expected_completion.token_ids, actual_completion.token_ids)
++        ):
++            logprobs_0 = expected_completion.logprobs[position]
++            logprobs_1 = actual_completion.logprobs[position]
++            if token_0 == token_1:
++                if check_common_prefix:
++                    logprob_0 = logprobs_0[token_0].logprob
++                    logprob_1 = logprobs_1[token_1].logprob
++                    assert math.isclose(
++                        logprob_0, logprob_1, rel_tol=1e-3, abs_tol=near_tie_tol
++                    ), (
++                        f"{name}: logprob mismatch at {position}: "
++                        f"{logprob_0} != {logprob_1}"
++                    )
++                continue
++            if not check_common_prefix:
++                break
++            assert token_0 in logprobs_1 and token_1 in logprobs_0, (
++                f"{name}: divergent token missing at {position}"
++            )
++            margin_0 = logprobs_0[token_0].logprob - logprobs_0[token_1].logprob
++            margin_1 = logprobs_1[token_1].logprob - logprobs_1[token_0].logprob
++            assert abs(margin_0) <= near_tie_tol and abs(margin_1) <= near_tie_tol, (
++                f"{name}: non-near-tie divergence at {position}: "
++                f"margins {margin_0} and {margin_1}"
++            )
++            break
 +        check_logprobs_close(
 +            outputs_0_lst=[
 +                (
@@ -556,6 +599,7 @@ index 8113a0b2cb..9f371a6778 100644
 +            ],
 +            name_0="target",
 +            name_1=name,
++            near_tie_tol=near_tie_tol,
 +        )
 +
 +
@@ -620,6 +664,37 @@ index 8113a0b2cb..9f371a6778 100644
 +    different_logprob = _make_output([1, 2, 3], [-0.1, -0.2, -0.5])
 +    with pytest.raises(AssertionError, match="logprob mismatch at 2"):
 +        check_greedy_output_close([expected], [different_logprob], "mutation")
++
++
++def test_greedy_sequence_close_rejects_same_token_drift():
++    expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
++    actual = _make_output([1, 2, 3], [-0.1, -99.0, -0.3])
++    with pytest.raises(AssertionError, match="logprob mismatch at 1"):
++        check_greedy_sequence_close(
++            [expected], [actual], "mutation", check_common_prefix=True
++        )
++
++
++def test_greedy_sequence_close_rejects_opposite_preferences():
++    expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
++    actual = _make_output([1, 9, 99], [-0.1, -0.2, -0.3])
++    expected.outputs[0].logprobs[1] = {2: Logprob(-0.001), 9: Logprob(-12.0)}
++    actual.outputs[0].logprobs[1] = {9: Logprob(-0.001), 2: Logprob(-12.0)}
++    with pytest.raises(AssertionError, match="non-near-tie divergence at 1"):
++        check_greedy_sequence_close(
++            [expected], [actual], "mutation", check_common_prefix=True
++        )
++
++
++def test_greedy_sequence_close_allows_near_tie_divergence():
++    expected = _make_output([1, 2, 3], [-0.1, -0.2, -0.3])
++    actual = _make_output([1, 9, 99], [-0.1, -0.2, -0.3])
++    expected.outputs[0].logprobs[1] = {2: Logprob(-0.001), 9: Logprob(-0.002)}
++    actual.outputs[0].logprobs[1] = {9: Logprob(-0.001), 2: Logprob(-0.002)}
++    with pytest.warns(UserWarning):
++        check_greedy_sequence_close(
++            [expected], [actual], "near-tie", check_common_prefix=True
++        )
 +
 +
 +class SpliceProbe:
@@ -721,6 +796,15 @@ index 8113a0b2cb..9f371a6778 100644
 +    ) as runner:
 +        native = generate(runner)
 +
++    native_repeat = None
++    if not strict_logprobs:
++        with vllm_runner(
++            model,
++            speculative_config=native_config,
++            **common,
++        ) as runner:
++            native_repeat = generate(runner)
++
 +    with vllm_runner(
 +        model,
 +        speculative_config=speculative_config,
@@ -736,9 +820,19 @@ index 8113a0b2cb..9f371a6778 100644
 +            "read_splice_state"
 +        )[0]
 +
-+    check_greedy_sequence_close(expected, native, "native-drafter")
-+    check_greedy_sequence_close(expected, cold, "splice-cold")
-+    check_greedy_sequence_close(expected, hot, "splice-hot")
++    if native_repeat is not None:
++        check_greedy_sequence_close(
++            native, native_repeat, "native-repeat", check_common_prefix=True
++        )
++    check_greedy_sequence_close(
++        expected, native, "native-drafter", check_common_prefix=not strict_logprobs
++    )
++    check_greedy_sequence_close(
++        expected, cold, "splice-cold", check_common_prefix=not strict_logprobs
++    )
++    check_greedy_sequence_close(
++        expected, hot, "splice-hot", check_common_prefix=not strict_logprobs
++    )
 +    if strict_logprobs:
 +        check_greedy_output_close(native, cold, "splice-cold")
 +        check_greedy_output_close(native, hot, "splice-hot")
@@ -884,7 +978,7 @@ index 8113a0b2cb..9f371a6778 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..7676ebce27 100644
+index 7cbe482761..4435c323d5 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,50 +1,60 @@
@@ -963,7 +1057,7 @@ index 7cbe482761..7676ebce27 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +72,1132 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +72,1325 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -1285,7 +1379,7 @@ index 7cbe482761..7676ebce27 100644
 +            event_logprobs.append((kind, event, position, prefix, sampled_token))
 +
 +    compared = {kind: 0 for kind in affected}
-+    distribution_groups = []
++    distribution_groups: list[dict[str, Any]] = []
 +    grouped_kinds = defaultdict(set)
 +    for kind, groups in affected.items():
 +        for group in groups:
@@ -1317,8 +1411,13 @@ index 7cbe482761..7676ebce27 100644
 +                "distinct_tokens": distinct_tokens,
 +                "degrees_of_freedom": degrees_of_freedom,
 +                "check_type": (
-+                    "distribution" if degrees_of_freedom > 0 else "deterministic"
++                    "deterministic"
++                    if degrees_of_freedom == 0
++                    else "distribution"
++                    if check_numerical_equivalence
++                    else "distribution_unchecked"
 +                ),
++                "numerical_equivalence_checked": check_numerical_equivalence,
 +            }
 +        )
 +    assert compared["accepted"] and compared["rejected"], (
@@ -1329,7 +1428,12 @@ index 7cbe482761..7676ebce27 100644
 +    expected = Counter(kind for kind, *_ in event_logprobs)
 +    logprob_errors = defaultdict(list)
 +    native_target_errors = defaultdict(list)
++    native_baseline_errors = defaultdict(list)
++    group_expected = Counter()
++    group_matches = defaultdict(Counter)
 +    for kind, event, position, prefix, candidate in event_logprobs:
++        group_key = kind, position, prefix
++        group_expected[group_key] += 1
 +        splice_logprob = _token_logprob(
 +            splice_outputs[event["request_id"]], position, candidate
 +        )
@@ -1354,10 +1458,40 @@ index 7cbe482761..7676ebce27 100644
 +            assert math.isfinite(error), f"Non-finite logprob error at {position}"
 +            logprob_errors[kind, mode].append(error)
 +            matched[kind, mode] += 1
++            group_matches[group_key][mode] += 1
 +        if "native" in reference_logprobs and "target" in reference_logprobs:
 +            native_target_errors[kind].append(
 +                abs(reference_logprobs["native"] - reference_logprobs["target"])
 +            )
++        if "native" in reference_logprobs and "native_repeat" in reference_logprobs:
++            native_baseline_errors[kind].append(
++                abs(reference_logprobs["native"] - reference_logprobs["native_repeat"])
++            )
++    for group in distribution_groups:
++        position = group["position"]
++        prefix = tuple(group["prefix"])
++        group["logprob_coverage"] = {}
++        for kind in group["kinds"]:
++            key = kind, position, prefix
++            expected_count = group_expected[key]
++            coverage = {}
++            for mode in other_outputs:
++                matches = group_matches[key][mode]
++                ratio = matches / expected_count if expected_count else 0.0
++                coverage[mode] = {
++                    "matches": matches,
++                    "expected": expected_count,
++                    "coverage": ratio,
++                    "status": (
++                        "not_applicable"
++                        if not expected_count
++                        else "checked"
++                        if matches >= 10 and ratio >= 0.1
++                        else "insufficient_coverage"
++                    ),
++                }
++            group["logprob_coverage"][kind] = coverage
++
 +    matched_by_kind = {
 +        kind: {mode: matched[kind, mode] for mode in other_outputs} for kind in affected
 +    }
@@ -1390,10 +1524,24 @@ index 7cbe482761..7676ebce27 100644
 +            drift = max(errors, default=0.0)
 +            assert math.isfinite(drift)
 +            native_target_drift = max(native_target_errors[kind], default=0.0)
-+            if check_numerical_equivalence:
++            native_baseline_drift = max(native_baseline_errors[kind], default=0.0)
++            numerical_checked = check_numerical_equivalence or mode in (
++                "native",
++                "native_repeat",
++            )
++            if numerical_checked:
 +                assert drift <= 0.1, (
 +                    f"{kind} logprob drift at {mode}: {drift}; "
 +                    f"native/target drift: {native_target_drift}; errors={errors}"
++                )
++            if (
++                not check_numerical_equivalence
++                and mode == "native"
++                and native_baseline_errors[kind]
++            ):
++                assert native_baseline_drift <= 0.1, (
++                    f"{kind} native/native_repeat logprob drift: "
++                    f"{native_baseline_drift}"
 +                )
 +            logprob_report[f"{kind}:{mode}"] = {
 +                "reached": reached_positions[kind],
@@ -1416,6 +1564,15 @@ index 7cbe482761..7676ebce27 100644
 +                ),
 +                "max_absolute_error": drift if errors else None,
 +                "native_target_max_absolute_error": native_target_drift,
++                "native_repeat_max_absolute_error": native_baseline_drift,
++                "numerical_equivalence_checked": numerical_checked,
++                "check_scope": (
++                    "batch_invariant"
++                    if check_numerical_equivalence
++                    else "native_logprob"
++                    if numerical_checked
++                    else "structure_only"
++                ),
 +            }
 +    return {
 +        "events": len(events),
@@ -1512,6 +1669,98 @@ index 7cbe482761..7676ebce27 100644
 +        ],
 +    }
 +    return outputs_by_mode, _splice_probe_events(start=3)
++
++
++def _splice_random_rejected_case():
++    outputs_by_mode = {mode: [] for mode in ("target", "native", "splice")}
++    events = []
++    for index in range(100):
++        rejected_after = index < 50
++        sampled = 40 + index % 2
++        tokens = [1, 2, 3, 10, 21, 31, sampled]
++        if not rejected_after:
++            tokens[4] = 30 + index % 2
++        logprobs = [-0.01, -0.02, -0.03, -0.1, -0.15, -0.2, -0.25]
++        for outputs in outputs_by_mode.values():
++            outputs.append(_splice_sequence_output(f"req-{index}", tokens, logprobs))
++        accepted = 3 if rejected_after else 1
++        events.append(
++            {
++                "request_id": f"req-{index}",
++                "request_lifecycle": f"lifecycle-{index}",
++                "proposal_seq": 0,
++                "start": 3,
++                "native_draft": [10, 20, 30, 32],
++                "draft": [10, 21, 31, 33],
++                "first_difference": 1,
++                "prefix_len": 1,
++                "accepted": accepted,
++                "verified": accepted + 1,
++                "rejected": True,
++            }
++        )
++    return outputs_by_mode, events
++
++
++def test_default_native_logprob_check_rejects_mutation():
++    outputs_by_mode, events = _splice_random_rejected_case()
++    for output in outputs_by_mode["splice"][:50]:
++        completion = output.outputs[0]
++        token = completion.token_ids[6]
++        completion.logprobs[6][token] = Logprob(-100.7)
++    with pytest.raises(AssertionError, match="rejected_after logprob drift at native"):
++        check_splice_affected_positions(
++            outputs_by_mode, events, check_numerical_equivalence=False
++        )
++
++
++def test_random_switch_requires_both_reference_coverages():
++    outputs_by_mode, events = _splice_random_rejected_case()
++    report = check_splice_affected_positions(outputs_by_mode, events)
++    report = validate_random_switch_coverage(
++        report,
++        numerical_equivalence=True,
++        required_random_groups=1,
++        required_rejected_after=10,
++    )
++    assert len(report["random_rejected_after_groups"]) == 1
++
++    for output in outputs_by_mode["native"][:50]:
++        output.outputs[0].logprobs[6] = {}
++    report = check_splice_affected_positions(outputs_by_mode, events)
++    with pytest.raises(AssertionError, match="rejected_after native"):
++        validate_random_switch_coverage(
++            report,
++            numerical_equivalence=True,
++            required_random_groups=1,
++            required_rejected_after=10,
++        )
++
++
++def test_default_reports_distribution_check_scope():
++    outputs_by_mode, events = _splice_random_rejected_case()
++    report = check_splice_affected_positions(
++        outputs_by_mode, events, check_numerical_equivalence=False
++    )
++    report = validate_random_switch_coverage(
++        report,
++        numerical_equivalence=False,
++        required_random_groups=1,
++        required_rejected_after=10,
++    )
++    assert report["random_rejected_after_groups"] == []
++    assert report["logprobs"]["rejected_after:target"]["check_scope"] == (
++        "structure_only"
++    )
++    assert report["logprobs"]["rejected_after:native"]["check_scope"] == (
++        "native_logprob"
++    )
++    rejected_groups = [
++        group
++        for group in report["distribution_groups"]
++        if "rejected_after" in group["kinds"]
++    ]
++    assert rejected_groups[0]["check_type"] == "distribution_unchecked"
 +
 +
 +def test_splice_affected_logprobs_rejects_mutation():
@@ -1833,6 +2082,56 @@ index 7cbe482761..7676ebce27 100644
 +    assert report["unique_rounds"] == 21
 +
 +
++def validate_random_switch_coverage(
++    report,
++    *,
++    numerical_equivalence,
++    required_random_groups,
++    required_rejected_after,
++):
++    random_groups = [
++        group
++        for group in report["distribution_groups"]
++        if group["degrees_of_freedom"] > 0
++        and group["distinct_tokens"]["target"] > 1
++        and group["distinct_tokens"]["splice"] > 1
++    ]
++    assert len(random_groups) >= required_random_groups, (
++        f"Insufficient random affected distribution groups: {len(random_groups)}"
++    )
++    random_rejected_after = []
++    for group in random_groups:
++        if "rejected_after" not in group["kinds"]:
++            continue
++        coverage = group["logprob_coverage"]["rejected_after"]
++        if (
++            numerical_equivalence
++            and group["distinct_tokens"]["native"] > 1
++            and all(
++                coverage[mode]["status"] == "checked" for mode in ("native", "target")
++            )
++        ):
++            random_rejected_after.append(group)
++    report["random_distribution_groups"] = len(random_groups)
++    report["random_rejected_after_groups"] = random_rejected_after
++    report["numerical_equivalence_checked"] = numerical_equivalence
++
++    visible_rejected_after = report["visible_positions"].get("rejected_after", 0)
++    assert visible_rejected_after >= required_rejected_after, (
++        f"Insufficient visible rejected_after positions: {visible_rejected_after}"
++    )
++    if required_rejected_after:
++        for mode in ("native", "target"):
++            stats = report["logprobs"][f"rejected_after:{mode}"]
++            assert stats["matches"] >= required_rejected_after, (
++                f"Insufficient rejected_after {mode} matches: {stats['matches']}"
++            )
++            assert stats["coverage"] >= 0.1 and stats["status"] == "checked", (
++                f"Insufficient rejected_after {mode} coverage: {stats}"
++            )
++    return report
++
++
 +def check_splice_real_switch_sampling(
 +    async_scheduling,
 +    batch_invariant,
@@ -1872,11 +2171,11 @@ index 7cbe482761..7676ebce27 100644
 +    model = "Qwen/Qwen3-4B-FP8" if current_platform.is_cuda() else "Qwen/Qwen3-4B"
 +    outputs_by_mode = {}
 +    splice_events = []
-+    for mode, config in (
-+        ("target", None),
-+        ("native", native_config),
-+        ("splice", splice_config),
-+    ):
++    modes = [("target", None), ("native", native_config)]
++    if not batch_invariant:
++        modes.append(("native_repeat", native_config))
++    modes.append(("splice", splice_config))
++    for mode, config in modes:
 +        runner_kwargs = {}
 +        if mode == "splice":
 +            runner_kwargs["worker_extension_cls"] = f"{__name__}.SpliceSamplingProbe"
@@ -1925,23 +2224,11 @@ index 7cbe482761..7676ebce27 100644
 +        check_numerical_equivalence=batch_invariant,
 +        allow_async_terminal_trim=async_scheduling,
 +    )
-+    random_groups = [
-+        group
-+        for group in report["distribution_groups"]
-+        if group["degrees_of_freedom"] > 0
-+        and group["distinct_tokens"]["target"] > 1
-+        and group["distinct_tokens"]["splice"] > 1
-+    ]
-+    assert len(random_groups) >= required_random_groups, (
-+        f"Insufficient random affected distribution groups: {len(random_groups)}"
-+    )
-+    visible_rejected_after = report["visible_positions"].get("rejected_after", 0)
-+    assert visible_rejected_after >= required_rejected_after, (
-+        f"Insufficient visible rejected_after positions: {visible_rejected_after}"
-+    )
-+    rejected_after = report["logprobs"]["rejected_after:target"]["matches"]
-+    assert rejected_after >= required_rejected_after, (
-+        f"Insufficient rejected_after target matches: {rejected_after}"
++    report = validate_random_switch_coverage(
++        report,
++        numerical_equivalence=batch_invariant,
++        required_random_groups=required_random_groups,
++        required_rejected_after=required_rejected_after,
 +    )
 +    report.update(
 +        batch_invariant=envs.VLLM_BATCH_INVARIANT,
@@ -2617,7 +2904,7 @@ index 0000000000..fa46a64edb
 +        0,
 +    )
 diff --git a/tests/v1/spec_decode/test_suffix_speculator.py b/tests/v1/spec_decode/test_suffix_speculator.py
-index 63f6810698..363355a05e 100644
+index 63f6810698..8c836038e4 100644
 --- a/tests/v1/spec_decode/test_suffix_speculator.py
 +++ b/tests/v1/spec_decode/test_suffix_speculator.py
 @@ -13,6 +13,7 @@ from vllm.platforms import current_platform
@@ -2628,7 +2915,23 @@ index 63f6810698..363355a05e 100644
  from vllm.v1.worker.gpu.spec_decode.suffix.speculator import (  # noqa: E402
      SuffixSpeculator,
  )
-@@ -83,7 +84,7 @@ def _finish(spec, req_states, slot_by_id):
+@@ -43,13 +44,14 @@ def _follows_in_corpus(docs, hist, draft, n=2):
+     return False
+ 
+ 
+-def _make(k, depth, max_reqs, max_len, corpus_tokens, adaptive=False):
++def _make(k, depth, max_reqs, max_len, corpus_tokens, adaptive=False, min_match=4):
+     spec = SimpleNamespace(
+         num_speculative_tokens=k,
+         suffix_decoding_max_tree_depth=depth,
+         suffix_decoding_corpus_tokens=corpus_tokens,
+         enable_adaptive_verification=adaptive,
+         suffix_decoding_max_cached_requests=10000,
++        suffix_hybrid_min_match_length=min_match,
+     )
+     cfg = SimpleNamespace(
+         speculative_config=spec,
+@@ -83,7 +85,7 @@ def _finish(spec, req_states, slot_by_id):
      spec.on_requests_finished(list(slot_by_id))
  
  
@@ -2637,7 +2940,7 @@ index 63f6810698..363355a05e 100644
      n = len(slots)
      max_reqs = req_states.total_len.gpu.shape[0]
      last_sampled = torch.zeros(max_reqs, 1, dtype=torch.int64, device=DEVICE)
-@@ -94,24 +95,41 @@ def _propose(spec, req_states, slots, num_sampled=None, num_rejected=None):
+@@ -94,24 +96,41 @@ def _propose(spec, req_states, slots, num_sampled=None, num_rejected=None):
          num_reqs=n,
          idx_mapping=torch.tensor(slots, dtype=torch.int32, device=DEVICE),
          idx_mapping_np=np.array(slots),
@@ -2692,7 +2995,138 @@ index 63f6810698..363355a05e 100644
      return drafts.cpu().numpy(), spec.num_valid[:n].cpu().numpy()
  
  
-@@ -467,3 +485,101 @@ def test_reused_slot_does_not_inherit_verification_stats():
+@@ -185,6 +204,30 @@ def test_corpus_indexes_response_start():
+     assert drafts[0].tolist() == [8, 9, 7]
+ 
+ 
++@pytest.mark.parametrize("min_match", [1, 2, 4])
++def test_hybrid_corpus_candidates_start_in_response(min_match):
++    spec, rs = _make(3, 8, 2, 128, corpus_tokens=1024, min_match=min_match)
++    _set(rs, 0, [11, 12, 13], [21, 22, 23])
++    _finish(spec, rs, {"done": 0})
++    _set(rs, 1, [9, 11], [])
++    query_prefix = torch.tensor([[12]], dtype=torch.int64, device=DEVICE)
++    drafts, num_valid = _propose(spec, rs, [1], hybrid=(query_prefix, 1, 2))
++    assert num_valid[0] == 0
++    assert drafts[0].tolist() == [11, 11]
++
++
++@pytest.mark.parametrize("min_match", [1, 2, 4])
++def test_hybrid_corpus_response_start_remains_eligible(min_match):
++    spec, rs = _make(3, 8, 2, 128, corpus_tokens=1024, min_match=min_match)
++    _set(rs, 0, [90, 91, 92], [7, 8, 9, 10])
++    _finish(spec, rs, {"done": 0})
++    _set(rs, 1, [], [90, 91, 92, 7])
++    query_prefix = torch.tensor([[8]], dtype=torch.int64, device=DEVICE)
++    drafts, num_valid = _propose(spec, rs, [1], hybrid=(query_prefix, 1, 2))
++    assert num_valid[0] == 2
++    assert drafts[0].tolist() == [9, 10]
++
++
+ def test_corpus_draft_from_finished_response():
+     k, depth, max_reqs, max_len = 5, 8, 2, 128
+     spec, rs = _make(k, depth, max_reqs, max_len, corpus_tokens=1024)
+@@ -234,6 +277,39 @@ def test_newest_document_wins_ties():
+     assert drafts[0].tolist() == [50, 51]
+ 
+ 
++@pytest.mark.parametrize("same_batch", [False, True], ids=["separate", "same-batch"])
++def test_corpus_wrap_votes_only_for_current_document(same_batch):
++    spec, rs = _make(3, 8, 4, 128, corpus_tokens=14)
++    continuations = ([30, 31], [40, 41], [50, 51])
++    if same_batch:
++        for slot, cont in enumerate(continuations):
++            _set(rs, slot, [11], [12, 13, 21, *cont])
++        _finish(spec, rs, {f"d{slot}": slot for slot in range(3)})
++    else:
++        for slot, cont in enumerate(continuations):
++            _set(rs, 0, [11], [12, 13, 21, *cont])
++            _finish(spec, rs, {f"d{slot}": 0})
++    assert spec.corpus_doc_tags[4].item() == 3
++    assert spec.corpus_doc_tags[11].item() == 2
++
++    _set(rs, 3, [], [11, 12, 13])
++    query_prefix = torch.tensor([[21]], dtype=torch.int64, device=DEVICE)
++    drafts, num_valid = _propose(spec, rs, [3], hybrid=(query_prefix, 1, 2))
++    assert num_valid[0] == 2
++    assert drafts[0].tolist() == [50, 51]
++
++
++def test_corpus_vote_slot_reuse_prefers_newest_document():
++    spec, rs = _make(2, 8, 2, 128, corpus_tokens=4096)
++    for index in range(12):
++        _set(rs, 0, [], [11, 12, 13, 21, 30 + index, 100 + index])
++        _finish(spec, rs, {f"d{index}": 0})
++    _set(rs, 1, [], [11, 12, 13, 21])
++    drafts, num_valid = _propose(spec, rs, [1])
++    assert num_valid[0] == 2
++    assert drafts[0].tolist() == [41, 111]
++
++
+ def test_most_frequent_continuation_wins():
+     k, depth, max_reqs, max_len = 2, 8, 2, 128
+     spec, rs = _make(k, depth, max_reqs, max_len, corpus_tokens=1024)
+@@ -365,18 +441,21 @@ def _s64(x):
+     return x - (1 << 64) if x >> 63 else x
+ 
+ 
+-def _ref_ingest(state, docs, cap, num_buckets, slots=8):
++def _ref_ingest(state, docs, cap, num_buckets, slots=8, response_starts=None):
+     """Python model of ingestion: documents placed one after another, wrapping
+     to 0 when they don't fit, each position indexed by its 2 and 4 tokens."""
+     corpus, table = state["corpus"], state["table"]
+-    for doc in docs:
++    for doc_index, doc in enumerate(docs):
+         doc = doc[-(cap - 1) :]
++        response_start = 3 if response_starts is None else response_starts[doc_index]
+         n = len(doc)
+         if state["head"] + n + 1 > cap:
+             state["head"] = 0
+         head, seq = state["head"], state["doc_seq"]
+         for j in range(n):
+             corpus[head + j] = doc[j]
++            tag = seq + 1
++            state["doc_tags"][head + j] = tag if j >= response_start else -tag
+             hv = 0
+             for d in range(4):
+                 t = doc[j - 1 - d] if j - 1 - d >= 0 else 0
+@@ -386,6 +465,7 @@ def _ref_ingest(state, docs, cap, num_buckets, slots=8):
+                     t_idx = (1 if d == 1 else 0, b, seq % slots)
+                     table[t_idx] = max(table[t_idx], (seq << 32) | (head + j))
+         corpus[head + n] = -1
++        state["doc_tags"][head + n] = 0
+         state["head"] = head + n + 1
+         state["doc_seq"] = seq + 1
+ 
+@@ -401,12 +481,13 @@ def test_ingestion_matches_reference(corpus_tokens):
+     nb = spec.num_buckets
+     ref = dict(
+         corpus=np.full(corpus_tokens, -1, dtype=np.int64),
++        doc_tags=np.zeros(corpus_tokens, dtype=np.int32),
+         table=np.full((2, nb, 8), -1, dtype=np.int64),
+         head=0,
+         doc_seq=0,
+     )
+     for burst in range(40):
+-        ids, docs = {}, []
++        ids, docs, response_starts = {}, [], []
+         for i in range(int(rng.integers(1, max_reqs + 1))):
+             n = int(rng.integers(1, max_len))
+             toks = rng.integers(0, 30, n)
+@@ -414,9 +495,11 @@ def test_ingestion_matches_reference(corpus_tokens):
+             _set(rs, i, toks[:plen], toks[plen:])
+             ids[f"b{burst:02d}-{i}"] = i
+             docs.append([int(t) for t in toks[max(plen - 3, 0) :]])
++            response_starts.append(min(plen, 3))
+         _finish(spec, rs, ids)
+-        _ref_ingest(ref, docs, corpus_tokens, nb)
++        _ref_ingest(ref, docs, corpus_tokens, nb, response_starts=response_starts)
+         assert spec.corpus.tolist() == ref["corpus"].tolist(), burst
++        assert spec.corpus_doc_tags.tolist() == ref["doc_tags"].tolist(), burst
+         assert int(spec.corpus_head) == ref["head"]
+         assert int(spec.doc_seq) == ref["doc_seq"]
+     assert np.array_equal(spec.table.cpu().numpy(), ref["table"])
+@@ -467,3 +550,101 @@ def test_reused_slot_does_not_inherit_verification_stats():
  def test_short_tree_depth_disables_the_corpus():
      spec, _ = _make(3, 1, 2, 64, corpus_tokens=1024)
      assert not spec.has_corpus
@@ -3704,7 +4138,7 @@ index 5e6f016d25..94e049187e 100644
 -            )
 +        validate_suffix_decoding_parameters(spec)
 diff --git a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py b/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
-index 90ab284621..3d58d96460 100644
+index 90ab284621..a4008030bb 100644
 --- a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
 +++ b/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
 @@ -15,9 +15,11 @@ Extends the n-gram speculator with the two parts of SuffixDecoding
@@ -3739,7 +4173,7 @@ index 90ab284621..3d58d96460 100644
      MAX_DEPTH: tl.constexpr,
      BLOCK: tl.constexpr,
  ):
-@@ -97,35 +106,66 @@ def _suffix_local_scan_kernel(
+@@ -97,35 +106,67 @@ def _suffix_local_scan_kernel(
      row = token_ids_ptr + req * token_ids_stride
  
      scratch_off = b * scratch_stride + blk
@@ -3801,6 +4235,7 @@ index 90ab284621..3d58d96460 100644
 +    batch_idx,
      table_ptr,
      corpus_ptr,
++    corpus_doc_tags_ptr,
      corpus_len,
 +    query_prefix_ptr,
 +    query_prefix_stride,
@@ -3810,7 +4245,7 @@ index 90ab284621..3d58d96460 100644
      HASH_MUL: tl.constexpr,
      NUM_BUCKETS: tl.constexpr,
      SLOTS: tl.constexpr,
-@@ -133,6 +173,7 @@ def _corpus_draft(
+@@ -133,6 +174,7 @@ def _corpus_draft(
      DEPTH_PO2: tl.constexpr,
      K: tl.constexpr,
      K_PO2: tl.constexpr,
@@ -3818,7 +4253,7 @@ index 90ab284621..3d58d96460 100644
  ):
      """(match_len, draft, num_tokens) from the corpus for one request.
  
-@@ -144,27 +185,46 @@ def _corpus_draft(
+@@ -144,41 +186,75 @@ def _corpus_draft(
      (prefix-consistent; ties go to the newest candidate), and the chain with
      the highest sum of per-token probabilities wins (ties: longer L).
      """
@@ -3872,14 +4307,35 @@ index 90ab284621..3d58d96460 100644
      )
      vals = tl.load(table_ptr + slot)
      cpos = vals & 0xFFFFFFFF
-@@ -178,7 +238,13 @@ def _corpus_draft(
++    candidate_mask = (vals >= 0) & (cpos < corpus_len)
++    candidate_doc = tl.load(corpus_doc_tags_ptr + cpos, mask=candidate_mask, other=0)
++    candidate_seq = candidate_doc - 1
+ 
+     src_pos = cpos[:, None] - 1 - d_iota[None, :]
+-    src = tl.load(
+-        corpus_ptr + src_pos,
+-        mask=(vals[:, None] >= 0) & (src_pos >= 0) & (d_iota[None, :] < MAX_DEPTH),
+-        other=-1,
+-    )
++    src_mask = candidate_mask[:, None] & (src_pos >= 0) & (d_iota[None, :] < MAX_DEPTH)
++    src = tl.load(corpus_ptr + src_pos, mask=src_mask, other=-1)
++    src_doc = tl.load(corpus_doc_tags_ptr + src_pos, mask=src_mask, other=0)
      miss = (src != tail[None, :]).to(tl.int32)
      c_len = tl.sum((tl.cumsum(miss, axis=1) == 0).to(tl.int64), axis=1)
-     nxt = tl.load(corpus_ptr + cpos, mask=(vals >= 0) & (cpos < corpus_len), other=-1)
+-    nxt = tl.load(corpus_ptr + cpos, mask=(vals >= 0) & (cpos < corpus_len), other=-1)
 -    ok = (vals >= 0) & (nxt >= 0) & (c_len >= key_len) & (seq_len >= key_len)
++    nxt = tl.load(corpus_ptr + cpos, mask=candidate_mask, other=-1)
++    matched_src = src_mask & (d_iota[None, :] < c_len[:, None])
++    wrong_doc = ((tl.abs(src_doc) - 1 != candidate_seq[:, None]) & matched_src).to(
++        tl.int32
++    )
++    same_doc = tl.sum(wrong_doc, axis=1) == 0
 +    ok = (
-+        (vals >= 0)
++        candidate_mask
++        & (candidate_doc > 0)
++        & (candidate_seq == (vals >> 32))
 +        & (nxt >= 0)
++        & same_doc
 +        & (c_len >= key_len)
 +        & (c_len >= MIN_MATCH)
 +        & (seq_len + QUERY_PREFIX >= key_len)
@@ -3887,9 +4343,19 @@ index 90ab284621..3d58d96460 100644
      # Both buckets often hold the same position; count it once.
      dup = (
          (cpos[:, None] == cpos[None, :])
-@@ -195,6 +261,9 @@ def _corpus_draft(
-         other=-1,
-     ).to(tl.int64)
+@@ -189,12 +265,14 @@ def _corpus_draft(
+ 
+     # Continuations, cut at the first document separator.
+     cont_pos = cpos[:, None] + k_iota[None, :]
+-    cont = tl.load(
+-        corpus_ptr + cont_pos,
+-        mask=ok[:, None] & (k_iota[None, :] < K) & (cont_pos < corpus_len),
+-        other=-1,
+-    ).to(tl.int64)
++    cont_mask = ok[:, None] & (k_iota[None, :] < K) & (cont_pos < corpus_len)
++    cont = tl.load(corpus_ptr + cont_pos, mask=cont_mask, other=-1).to(tl.int64)
++    cont_doc = tl.load(corpus_doc_tags_ptr + cont_pos, mask=cont_mask, other=0)
++    cont = tl.where(cont_doc == candidate_doc[:, None], cont, -1)
      cont = tl.where(tl.cumsum((cont < 0).to(tl.int32), axis=1) == 0, cont, -1)
 +    if REQUIRE_FULL:
 +        full = tl.sum((cont >= 0).to(tl.int32), axis=1) == K
@@ -3897,7 +4363,7 @@ index 90ab284621..3d58d96460 100644
  
      # Candidates sharing a match length draft identical chains; score each
      # distinct length once.
-@@ -205,6 +274,14 @@ def _corpus_draft(
+@@ -205,6 +283,14 @@ def _corpus_draft(
      )
      first = ok & (tl.max(same_len.to(tl.int32), axis=0) == 0)
  
@@ -3912,7 +4378,7 @@ index 90ab284621..3d58d96460 100644
      # A token's probability is its vote count over the candidates still
      # alive, which is the previous token's count, so a chain's score
      # telescopes to (sum of its vote counts) / (candidates at the start).
-@@ -252,12 +329,125 @@ def _corpus_draft(
+@@ -252,28 +338,156 @@ def _corpus_draft(
  
  
  @triton.jit
@@ -3922,6 +4388,7 @@ index 90ab284621..3d58d96460 100644
 +    batch_idx,
 +    table_ptr,
 +    corpus_ptr,
++    corpus_doc_tags_ptr,
 +    corpus_len,
 +    query_prefix_ptr,
 +    query_prefix_stride,
@@ -3944,6 +4411,7 @@ index 90ab284621..3d58d96460 100644
 +            batch_idx,
 +            table_ptr,
 +            corpus_ptr,
++            corpus_doc_tags_ptr,
 +            corpus_len,
 +            query_prefix_ptr,
 +            query_prefix_stride,
@@ -3966,6 +4434,7 @@ index 90ab284621..3d58d96460 100644
 +            batch_idx,
 +            table_ptr,
 +            corpus_ptr,
++            corpus_doc_tags_ptr,
 +            corpus_len,
 +            query_prefix_ptr,
 +            query_prefix_stride,
@@ -3989,6 +4458,7 @@ index 90ab284621..3d58d96460 100644
 +            batch_idx,
 +            table_ptr,
 +            corpus_ptr,
++            corpus_doc_tags_ptr,
 +            corpus_len,
 +            query_prefix_ptr,
 +            query_prefix_stride,
@@ -4010,6 +4480,7 @@ index 90ab284621..3d58d96460 100644
 +        batch_idx,
 +        table_ptr,
 +        corpus_ptr,
++        corpus_doc_tags_ptr,
 +        corpus_len,
 +        query_prefix_ptr,
 +        query_prefix_stride,
@@ -4038,7 +4509,10 @@ index 90ab284621..3d58d96460 100644
      last_sampled_ptr,  # *int64  [max_num_reqs]
      scratch_ptr,  # *int64  [B, scratch_stride]
      scratch_stride,
-@@ -267,13 +457,22 @@ def _suffix_finalize_kernel(
+     num_blocks,
+     Lp1,
+     corpus_ptr,  # *int32  [corpus_len]
++    corpus_doc_tags_ptr,  # *int32  [corpus_len]
      corpus_len,
      table_ptr,  # *int64  [2, NUM_BUCKETS, SLOTS]
      drafts_ptr,  # *int64  [B, K]  (output)
@@ -4061,7 +4535,7 @@ index 90ab284621..3d58d96460 100644
      HASH_MUL: tl.constexpr,
      NUM_BUCKETS: tl.constexpr,
      SLOTS: tl.constexpr,
-@@ -282,6 +481,7 @@ def _suffix_finalize_kernel(
+@@ -282,6 +496,7 @@ def _suffix_finalize_kernel(
      K: tl.constexpr,
      K_PO2: tl.constexpr,
      NB_PO2: tl.constexpr,
@@ -4069,7 +4543,7 @@ index 90ab284621..3d58d96460 100644
  ):
      b = tl.program_id(0).to(tl.int64)
      req = tl.load(idx_mapping_ptr + b).to(tl.int64)
-@@ -289,6 +489,25 @@ def _suffix_finalize_kernel(
+@@ -289,6 +504,25 @@ def _suffix_finalize_kernel(
      num_sampled = tl.load(num_sampled_ptr + b)
      last_tok = tl.load(last_sampled_ptr + req)
      row = token_ids_ptr + req * token_ids_stride
@@ -4095,7 +4569,7 @@ index 90ab284621..3d58d96460 100644
  
      # Best match in the request's own history.
      nb = tl.arange(0, NB_PO2).to(tl.int64)
-@@ -299,33 +518,42 @@ def _suffix_finalize_kernel(
+@@ -299,33 +533,43 @@ def _suffix_finalize_kernel(
      l_len = l_score // Lp1
      l_pos = l_score - l_len * Lp1
  
@@ -4133,6 +4607,7 @@ index 90ab284621..3d58d96460 100644
 +                b,
 +                table_ptr,
 +                corpus_ptr,
++                corpus_doc_tags_ptr,
 +                corpus_len,
 +                query_prefix_ptr,
 +                query_prefix_stride,
@@ -4160,7 +4635,7 @@ index 90ab284621..3d58d96460 100644
      else:
          match_len = l_len
          source = tl.zeros((), tl.int64)
-@@ -335,8 +563,10 @@ def _suffix_finalize_kernel(
+@@ -335,8 +579,10 @@ def _suffix_finalize_kernel(
      # Invalid slots fall back to the last sampled token; they are verified as
      # ordinary (rejectable) drafts, so the fill value only affects efficiency.
      out = tl.where(draft_ok, draft, last_tok)
@@ -4172,27 +4647,32 @@ index 90ab284621..3d58d96460 100644
  
      if ADAPTIVE:
          # Per-position confidence for adaptive verification: the observed
-@@ -397,7 +627,7 @@ def _suffix_observe_kernel(
+@@ -397,10 +643,11 @@ def _suffix_observe_kernel(
  def _suffix_ingest_kernel(
      token_ids_ptr,  # *int32  [max_num_reqs, token_ids_stride]
      token_ids_stride,
 -    docs_ptr,  # *int32  [F, 2]  (slot, start) of finished requests, sorted
-+    docs_ptr,  # *int32  [F, 3]  (slot, start, final length), sorted
++    docs_ptr,  # *int32  [F, 4]  (slot, start, final length, prompt length)
      num_docs,
      total_len_ptr,  # *int32  [max_num_reqs]
      corpus_ptr,  # *int32  [corpus_len]
-@@ -428,20 +658,22 @@ def _suffix_ingest_kernel(
++    corpus_doc_tags_ptr,  # *int32  [corpus_len]
+     corpus_len,
+     head_ptr,  # *int64  [1]  next write offset
+     doc_seq_ptr,  # *int64  [1]  documents ingested so far
+@@ -428,20 +675,23 @@ def _suffix_ingest_kernel(
      f = tl.program_id(0).to(tl.int64)
      blk = tl.program_id(1).to(tl.int64)
      cap = tl.cast(corpus_len, tl.int64)
 -    req = tl.load(docs_ptr + 2 * f).to(tl.int64)
 -    end = tl.load(total_len_ptr + req).to(tl.int64)
-+    req = tl.load(docs_ptr + 3 * f).to(tl.int64)
-+    end = tl.load(docs_ptr + 3 * f + 2).to(tl.int64)
++    req = tl.load(docs_ptr + 4 * f).to(tl.int64)
++    prompt_len = tl.load(docs_ptr + 4 * f + 3).to(tl.int64)
++    end = tl.load(docs_ptr + 4 * f + 2).to(tl.int64)
 +    end = tl.where(end >= 0, end, tl.load(total_len_ptr + req).to(tl.int64))
      # Keep the newest cap - 1 tokens of an over-long response.
 -    start = tl.maximum(tl.load(docs_ptr + 2 * f + 1).to(tl.int64), end - (cap - 1))
-+    start = tl.maximum(tl.load(docs_ptr + 3 * f + 1).to(tl.int64), end - (cap - 1))
++    start = tl.maximum(tl.load(docs_ptr + 4 * f + 1).to(tl.int64), end - (cap - 1))
      n = tl.maximum(end - start, 0)
      # Block 0 also writes the separator.
      if (blk > 0) & (blk * BLOCK >= n):
@@ -4201,31 +4681,64 @@ index 90ab284621..3d58d96460 100644
      for i in range(f):
 -        req_i = tl.load(docs_ptr + 2 * i).to(tl.int64)
 -        end_i = tl.load(total_len_ptr + req_i).to(tl.int64)
-+        req_i = tl.load(docs_ptr + 3 * i).to(tl.int64)
-+        end_i = tl.load(docs_ptr + 3 * i + 2).to(tl.int64)
++        req_i = tl.load(docs_ptr + 4 * i).to(tl.int64)
++        end_i = tl.load(docs_ptr + 4 * i + 2).to(tl.int64)
 +        end_i = tl.where(end_i >= 0, end_i, tl.load(total_len_ptr + req_i).to(tl.int64))
          start_i = tl.maximum(
 -            tl.load(docs_ptr + 2 * i + 1).to(tl.int64), end_i - (cap - 1)
-+            tl.load(docs_ptr + 3 * i + 1).to(tl.int64), end_i - (cap - 1)
++            tl.load(docs_ptr + 4 * i + 1).to(tl.int64), end_i - (cap - 1)
          )
          n_i = tl.maximum(end_i - start_i, 0)
          head = tl.where(head + n_i + 1 > cap, 0, head) + n_i + 1
-@@ -456,10 +688,11 @@ def _suffix_ingest_kernel(
+@@ -456,10 +706,11 @@ def _suffix_ingest_kernel(
      keep_sep = sep >= 0
      later = head + n + 1
      for g in range(f + 1, num_docs):
 -        req_g = tl.load(docs_ptr + 2 * g).to(tl.int64)
 -        end_g = tl.load(total_len_ptr + req_g).to(tl.int64)
-+        req_g = tl.load(docs_ptr + 3 * g).to(tl.int64)
-+        end_g = tl.load(docs_ptr + 3 * g + 2).to(tl.int64)
++        req_g = tl.load(docs_ptr + 4 * g).to(tl.int64)
++        end_g = tl.load(docs_ptr + 4 * g + 2).to(tl.int64)
 +        end_g = tl.where(end_g >= 0, end_g, tl.load(total_len_ptr + req_g).to(tl.int64))
          start_g = tl.maximum(
 -            tl.load(docs_ptr + 2 * g + 1).to(tl.int64), end_g - (cap - 1)
-+            tl.load(docs_ptr + 3 * g + 1).to(tl.int64), end_g - (cap - 1)
++            tl.load(docs_ptr + 4 * g + 1).to(tl.int64), end_g - (cap - 1)
          )
          n_g = tl.maximum(end_g - start_g, 0)
          later = tl.where(later + n_g + 1 > cap, 0, later)
-@@ -576,6 +809,10 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -469,12 +720,20 @@ def _suffix_ingest_kernel(
+         later += n_g + 1
+     if blk == 0:
+         tl.store(corpus_ptr + sep, -1, mask=keep_sep)
++        tl.store(corpus_doc_tags_ptr + sep, 0, mask=keep_sep)
+         if f == num_docs - 1:
+             tl.store(head_out_ptr, sep + 1)
+             tl.store(doc_seq_out_ptr, doc_seq + 1)
+ 
+     row = token_ids_ptr + req * token_ids_stride + start
+     tl.store(corpus_ptr + pos, tl.load(row + j, mask=m), mask=keep)
++    doc_tag = (doc_seq + 1).to(tl.int32)
++    response = start + j >= prompt_len
++    tl.store(
++        corpus_doc_tags_ptr + pos,
++        tl.where(response, doc_tag, -doc_tag),
++        mask=keep,
++    )
+     # Index each position j under its preceding 2 and 4 tokens, when they lie
+     # in the document. Entries order by (document, position), so atomic_max
+     # keeps the newest occurrence regardless of execution order.
+@@ -553,6 +812,11 @@ class SuffixSpeculator(BaseSpeculator):
+         self.corpus = torch.full(
+             (max(self.corpus_len, 1),), -1, dtype=torch.int32, device=device
+         )
++        # Zero is invalid; negative tags identify prompt context and positive
++        # tags identify response tokens. The absolute value is doc_seq + 1.
++        self.corpus_doc_tags = torch.zeros(
++            (max(self.corpus_len, 1),), dtype=torch.int32, device=device
++        )
+         self.table = torch.full(
+             (2, self.num_buckets if self.has_corpus else 1, _BUCKET_SLOTS),
+             -1,
+@@ -576,6 +840,10 @@ class SuffixSpeculator(BaseSpeculator):
          self.num_valid = torch.zeros(
              self.max_num_reqs, dtype=torch.int32, device=device
          )
@@ -4236,7 +4749,15 @@ index 90ab284621..3d58d96460 100644
  
          # Adaptive verification (optional): per-slot confidences from
          # acceptance statistics learned online.
-@@ -625,6 +862,14 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -608,6 +876,7 @@ class SuffixSpeculator(BaseSpeculator):
+     def reset_state(self) -> None:
+         """Forget everything learned so far (used after the warmup requests)."""
+         self.corpus.fill_(-1)
++        self.corpus_doc_tags.zero_()
+         self.table.fill_(-1)
+         self.corpus_head.zero_()
+         self.doc_seq.zero_()
+@@ -625,6 +894,14 @@ class SuffixSpeculator(BaseSpeculator):
          return None
  
      def on_requests_finished(self, finished_req_ids: Iterable[str]) -> None:
@@ -4251,7 +4772,7 @@ index 90ab284621..3d58d96460 100644
          """Add finished responses to the corpus before their slots are freed."""
          if not self.has_corpus:
              return
-@@ -635,6 +880,8 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -635,26 +912,30 @@ class SuffixSpeculator(BaseSpeculator):
          # this kernel runs.
          docs = []
          for req_id in sorted(finished_req_ids):
@@ -4260,20 +4781,27 @@ index 90ab284621..3d58d96460 100644
              slot = req_states.req_id_to_index.get(req_id)
              if slot is None:
                  continue
-@@ -642,10 +889,10 @@ class SuffixSpeculator(BaseSpeculator):
+             # Keep the prompt's last few tokens (typically the chat template's
              # assistant header) so the first response tokens are indexed by
              # the tokens that precede them.
-             start = max(int(req_states.prompt_len.np[slot]) - _PROMPT_CONTEXT, 0)
+-            start = max(int(req_states.prompt_len.np[slot]) - _PROMPT_CONTEXT, 0)
 -            docs += [slot, start]
-+            docs += [slot, start, final_token_lengths.get(req_id, -1)]
++            prompt_len = int(req_states.prompt_len.np[slot])
++            start = max(prompt_len - _PROMPT_CONTEXT, 0)
++            docs += [slot, start, final_token_lengths.get(req_id, -1), prompt_len]
          if not docs:
              return
 -        num_docs = len(docs) // 2
-+        num_docs = len(docs) // 3
-         if self.num_docs + num_docs >= 1 << 31:
-             # Index entries pack doc_seq into 31 bits; start a new index (the
-             # corpus tokens stay, only their entries are dropped).
-@@ -655,6 +902,7 @@ class SuffixSpeculator(BaseSpeculator):
+-        if self.num_docs + num_docs >= 1 << 31:
+-            # Index entries pack doc_seq into 31 bits; start a new index (the
+-            # corpus tokens stay, only their entries are dropped).
++        num_docs = len(docs) // 4
++        if self.num_docs + num_docs >= (1 << 31) - 1:
++            # Index entries and document tags pack doc_seq into 31 bits.
+             self.table.fill_(-1)
++            self.corpus_doc_tags.zero_()
+             self.doc_seq.zero_()
+             self.num_docs = 0
          self.num_docs += num_docs
          docs_gpu = async_tensor_h2d(docs, self.device, torch.int32)
          token_ids = self.req_states.all_token_ids.gpu
@@ -4281,16 +4809,18 @@ index 90ab284621..3d58d96460 100644
          _suffix_ingest_kernel[
              (num_docs, triton.cdiv(self.max_model_len, _INGEST_BLOCK))
          ](
-@@ -662,7 +910,7 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -662,8 +943,9 @@ class SuffixSpeculator(BaseSpeculator):
              token_ids.stride(0),
              docs_gpu,
              num_docs,
 -            req_states.total_len.gpu,
 +            total_len,
              self.corpus,
++            self.corpus_doc_tags,
              self.corpus_len,
              self.corpus_head,
-@@ -679,6 +927,101 @@ class SuffixSpeculator(BaseSpeculator):
+             self.doc_seq,
+@@ -679,6 +961,102 @@ class SuffixSpeculator(BaseSpeculator):
          self.corpus_head.copy_(self.ingest_out[0:1])
          self.doc_seq.copy_(self.ingest_out[1:2])
  
@@ -4356,6 +4886,7 @@ index 90ab284621..3d58d96460 100644
 +            num_scan_blocks,
 +            self.max_model_len + 1,
 +            self.corpus,
++            self.corpus_doc_tags,
 +            self.corpus.shape[0],
 +            self.table,
 +            self.drafts,
@@ -4392,7 +4923,7 @@ index 90ab284621..3d58d96460 100644
      @torch.inference_mode()
      def propose(
          self,
-@@ -704,8 +1047,6 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -704,8 +1082,6 @@ class SuffixSpeculator(BaseSpeculator):
          if dummy_run:
              return self.drafts[:num_reqs]
  
@@ -4401,7 +4932,7 @@ index 90ab284621..3d58d96460 100644
          idx_mapping = input_batch.idx_mapping
          k_po2 = max(1, triton.next_power_of_2(self.num_speculative_steps))
  
-@@ -729,49 +1070,40 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -729,49 +1105,40 @@ class SuffixSpeculator(BaseSpeculator):
              if self.num_steps % _STATS_HALF_LIFE == 0:
                  self.accept_stats.bitwise_right_shift_(1)
  

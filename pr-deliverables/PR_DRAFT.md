@@ -13,16 +13,16 @@ Native DFlash drafting does not reuse repeated suffixes from the current request
 
 Evidence archive: [raw results, logs, patch, and manifests](https://github.com/shijun-yin/vllm/tree/pr/suffix-splice-results/pr-deliverables).
 
-- On RTX 5070 Ti with Python 3.14.4, the current commit's B4 four-seed mean full-splice throughput improves by 28.79% on Blazedit, 3.29% on Coding, and 8.31% on RAG. All 24 adjacent N/L/S runs completed with matching manifests, and every measured batch/dataset has positive mean hot-throughput gain; full per-seed results are reported below.
+- On RTX 5070 Ti with Python 3.14.4 at `7702b96c4f`, B4 four-seed mean full-splice throughput improves by 28.79% on Blazedit, 3.29% on Coding, and 8.31% on RAG. All 24 adjacent N/L/S runs completed with matching manifests, and every measured batch/dataset has positive mean hot-throughput gain; full per-seed results are reported below.
 - Historical H20 runs completed all 16 corresponding configurations on an earlier implementation. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads. These files predate code-SHA provenance and are not validation of the current commit.
 
 ### Validation
 
-Validation commands and raw summaries are below. The latest tests ran on commit `ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The latest tests ran on commit `b34bcdf6eaabc821e938b3991a5d167aa93efdc8`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `ca1ea7370b0dc8f0c6f8a24a0a59688653bbd9fa`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `b34bcdf6eaabc821e938b3991a5d167aa93efdc8`. On this branch:
 
-Random K15 now passes all four default/batch-invariant and sync/async configurations. Each configuration has genuine random distribution groups and `unvalidated_categories=[]`; the final runs have 17 default-sync, 40 default-async, and 46/46 batch-invariant `rejected_after` target pairs. Native-only controls established that default-mode distribution and logprob differences also occur without splice, so cross-engine numerical-equivalence assertions are scoped to batch-invariant execution. Default runs still enforce affected-position integrity, finite logprobs, pairing coverage, genuine randomness, and rejected-after coverage.
+**WIP — not a submission candidate.** The shared-corpus candidate fixes have passing before/after kernel regressions, but DFlash2 `max_num_seqs=2` still fails: native/native_repeat passes the current `0.1` comparison, while target/native diverges with margins `0.125` and `0.12499994039535522`. The threshold was not widened. Current-commit random K15 and N/L/S performance runs have not started. Earlier random K15 evidence at `ca1ea7370b` and performance evidence at `7702b96c4f` is retained for context only.
 
 - Ruff 0.17.2 check and format pass for all 22 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -60,29 +60,21 @@ Random K15 now passes all four default/batch-invariant and sync/async configurat
 
   ```bash
   HF_HUB_OFFLINE=1 /root/qwen35-9b-deploy/.venv/bin/python -m pytest -q \
-    tests/v1/e2e/spec_decode/test_distribution_shift.py -k splice_affected
+    tests/v1/e2e/spec_decode/test_distribution_shift.py \
+    -k "splice_affected or random_switch_requires or default_native or default_reports"
   ```
 
   ```text
-  24 passed, 19 deselected in 11.44s
+  27 passed, 19 deselected in 9.07s
   ```
 
-- Current real-switch sampling: K3 and fixed-prompt K15 each pass all four default/batch-invariant and sync/async configurations with the current strict checker. Fixed K15 uses 500 default, 1000 invariant-async, and 2000 invariant-sync samples and has `unvalidated_categories=[]`; its maximum absolute logprob error is at most `2.3841846541472478e-07`. The fixed prompt checks deterministic consistency rather than claiming stochastic coverage at every position. K3 invariant runs have only one visible `rejected_after` sample and mark that category insufficient; the dedicated random K15 test covers this path instead. Terminal stop/length trimming and fully trimmed async rounds are bounded by visible accepted prefixes, configured output limits, and draft width. Shutdown weak-reference release passed previously (`1 passed in 49.06s`). Applicable pre-commit hooks, including `ty`, pass; shellcheck does not match any changed file and its external download was unavailable.
+- Shared-corpus candidate validation: the new prompt-drafting and stale-document tie tests fail on `ca1ea7370b` (`3 failed, 1 passed`). After the document-tag fix, all 40 suffix kernel tests and all 57 hybrid/suffix tests pass. Candidate starts and continuations now require the same current response document, including matched-source ownership and index-document validation.
 
-- Random K15 uses 1000 samples per engine with fixed passage repetition followed by independent city/food choices. All four configurations pass with genuine random distribution groups and `unvalidated_categories=[]`. Default sync/async have 17/17 and 40/40 target-paired `rejected_after` positions; batch-invariant sync/async each have 46/46 with zero maximum absolute logprob error. The default-mode numerical assertions are not used because native-only controls reproduce both effects without splice: changing `max_num_seqs` from 256 to 128 gives `p=7.440168876962717e-06`, and native/target maximum logprob drift exactly equals splice/target drift at the affected positions. Default runs retain all structural, finite-logprob, coverage, randomness, and rejected-after checks. See `VALIDATION_STATUS.md` and the p20-p25 raw logs, including the native controls.
+- Sampling test status: the current Default checker compares splice/native and native/native_repeat logprobs, while target-only numerical checks are explicitly marked `structure_only`; distribution groups without an enabled assertion are `distribution_unchecked`. Random K15 now requires both native and target rejected-after coverage and separately reports the randomness/rejected-after/numerical-check intersection. The 27 CPU checks pass. Earlier random K15 GPU results at `ca1ea7370b` pass all four configurations, but the current-commit GPU suite has not run. DFlash2 comparator CPU checks (`4 passed`) cover same-token drift, opposite preferences, and genuine near-ties. MTP and DFlash2 single-request pass; the DFlash2 batch case remains open as described above.
 
-- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and passes the same 24 synthetic tests plus collection of all 12 K3, fixed-prompt K15, and random K15 real-switch cases. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 archived Python 3.14.4 results pass the stricter validator and regenerate a byte-identical performance report; N/L swap and wrong-code mutation checks fail as expected.
+- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and is independently apply/tree verified; the current sampling CPU suite has 27 passing checks. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 archived Python 3.14.4 results pass the stricter validator and regenerate a byte-identical performance report; N/L swap and wrong-code mutation checks fail as expected.
 
-- MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion:
-
-  ```bash
-  /root/qwen35-9b-deploy/.venv/bin/python -m pytest \
-    tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py -q -k splice
-  ```
-
-  ```text
-  5 passed, 6 deselected, 95 warnings in 1025.69s (0:17:05)
-  ```
+- Splice E2E status: MTP, standard DFlash, DFlash2 at concurrency 1, and string-stop corpus exclusion pass on the current implementation. DFlash2 at concurrency 2 remains open: native/native_repeat passes, while target/native has a `0.125` near-tie margin outside the current `0.1` bound. No broader tolerance or skip was added.
 
 - Latest-main cold-cache real-model smoke with `TRITON_CACHE_DIR=/root/.cache/triton-fcdb-revert-cold`: `HYBRID_SMOKE_OK`; no first-request `_suffix_finalize_kernel` or `_hybrid_route_publish_kernel` JIT. Raw log: `/root/qwen35-9b-deploy/pr-work/hybrid-smoke-revert.log`.
 
@@ -156,7 +148,7 @@ volumes, and timing.
 
 ### Expanded H20 seed coverage
 
-These are historical results from an earlier implementation, not measurements of `ca1ea7370b`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
+These are historical results from an earlier implementation, not measurements of `b34bcdf6ea`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
 
 The matrix was expanded with six additional independent seed bases. Including
 the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The
@@ -276,7 +268,7 @@ A fresh [2026-12-23 duplicate review](https://github.com/shijun-yin/vllm/blob/pr
 - [x] I used vLLM's `/pr-checklist` skill.
 - [x] AI assistance was used during the creation of this PR.
 - [x] **Design Fit:** Minimizes impact on core components, reuses existing functionality, and justifies added complexity.
-- [x] **Testing and Validation:** Static, CPU, GPU, sync/async, multi-model, and multi-seed validation completed; hardware gaps are disclosed.
+- [ ] **Testing and Validation:** A/B/C checks are substantially complete, but DFlash2 batch comparison and current-commit random/performance validation remain open.
 - [x] **Code Quality and Style:** Documentation and examples are included.
 - [x] **Pull Request Contents:** Commands, raw summaries, benchmark ranges, tradeoffs, AI assistance, and duplicate-work checks are included.
 </details>
