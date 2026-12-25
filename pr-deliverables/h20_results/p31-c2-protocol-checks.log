@@ -1,0 +1,13 @@
+LEGAL_INPUTS_OK g0 g3
+OPTIONAL_WARMUP_OK false null
+ZERO_DRAFTS_OK
+INVALID_REJECTED g3_missing_history: blazedit
+INVALID_REJECTED g3_overlapping_ids: blazedit
+INVALID_REJECTED g3_overlapping_time: blazedit
+INVALID_REJECTED duplicate_wave: blazedit
+INVALID_REJECTED null_ratio_with_drafts: must be real number, not NoneType
+STRICT_ORIGINAL_24_OK
+STRICT_REJECTED_warmup
+STRICT_REJECTED_wrong_code
+C2_PROTOCOL_CHECKS_OK
+INVALID_ARGS_REJECTED_BEFORE_MODEL_LOAD

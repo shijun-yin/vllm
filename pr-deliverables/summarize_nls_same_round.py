@@ -158,6 +158,36 @@ for row in (row for row in rows if row["hot"]):
         f"{row['n_al']:.3f} | {row['l_al']:.3f} | {row['s_al']:.3f} |"
     )
 print()
+print("## Pair outcomes")
+print()
+print("Outcomes use unrounded per-pair ratios; ties are not positive gains.")
+print()
+print(
+    "| Wave | Pairs | Positive L/N | Positive S/L | Positive S/N | Positive mean S/N groups |"
+)
+print("|---|---:|---:|---:|---:|---:|")
+for hot in (False, True):
+    group = [row for row in rows if row["hot"] == hot]
+    assert len(group) == 24
+    positive = {
+        mode: sum(row[mode] > 0 for row in group) for mode in ("ln", "sl", "sn")
+    }
+    mean_groups = 0
+    for batch, seeds in SEEDS.items():
+        for dataset in ("blazedit", "speed_coding", "speed_rag"):
+            cells = [
+                row
+                for row in group
+                if row["batch"] == batch and row["dataset"] == dataset
+            ]
+            assert len(cells) == len(seeds)
+            mean_groups += statistics.mean(row["sn"] for row in cells) > 0
+    print(
+        f"| {'Hot' if hot else 'Cold'} | {len(group)} | "
+        f"{positive['ln']} | {positive['sl']} | {positive['sn']} | {mean_groups}/9 |"
+    )
+print()
+
 print("## Run identities")
 print()
 for run_id, code_sha in sorted(versions):

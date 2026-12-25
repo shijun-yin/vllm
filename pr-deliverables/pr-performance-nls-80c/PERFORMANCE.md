@@ -59,6 +59,15 @@ N: native DFlash; L: request-local splice; S: full splice. Each batch/seed unit 
 | B16 | 291000 | speed_coding | 1338.05 | 1405.26 | 1394.39 | +5.02% | -0.77% | +4.21% | 4.795 | 4.774 | 4.808 |
 | B16 | 291000 | speed_rag | 468.86 | 462.61 | 527.45 | -1.33% | +14.02% | +12.50% | 2.140 | 2.099 | 2.669 |
 
+## Pair outcomes
+
+Outcomes use unrounded per-pair ratios; ties are not positive gains.
+
+| Wave | Pairs | Positive L/N | Positive S/L | Positive S/N | Positive mean S/N groups |
+|---|---:|---:|---:|---:|---:|
+| Cold | 24 | 13 | 13 | 14 | 4/9 |
+| Hot | 24 | 12 | 22 | 23 | 9/9 |
+
 ## Run identities
 
 - `nls-py314-80c`: `80c92491a3cfc121f45af43e19f69969248a1fa2`

@@ -771,6 +771,10 @@ def main():
     parser.add_argument("--jit-verbose", action="store_true")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
+    if args.hot_rounds < 0 or args.num_prompts <= 0 or args.max_tokens <= 0:
+        parser.error(
+            "hot rounds must be nonnegative; prompts and tokens must be positive"
+        )
     if (args.quality_profile or args.feedback_trace) and args.mode != "splice":
         parser.error("--quality-profile/--feedback-trace require --mode splice")
     if args.prompt_offset < 0 or (args.history_offset or 0) < 0:
@@ -1015,7 +1019,7 @@ def main():
         "native_spec_metrics": args.native_spec_metrics or None,
         "native_iteration_details": args.native_iteration_details or None,
         "jit_verbose": args.jit_verbose or None,
-        "warmup_wave": args.warmup_wave or None,
+        "warmup_wave": bool(args.warmup_wave),
         "hot_rounds": args.hot_rounds,
         "measurement_waves_per_dataset": 1 + args.hot_rounds,
         "dataset_count": len(results),

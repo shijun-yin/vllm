@@ -17,8 +17,10 @@
     "random_k15_current_commit": "All four configurations passed with unvalidated_categories=[]; 30/37 default and 47/14 batch-invariant rejected-after pairs per sync/async mode",
     "random_rejected_after_intersection": "0 groups in all four reports; no random rejected-after distribution claim",
     "performance_python": "Python 3.14.4; all 24 current N/L/S runs completed at 80c92491a3 with matching manifests",
-    "performance_hot_results": "S/L positive in 24/24 pairs; all nine S/N mean cells positive; B4 S/N +27.77% Blazedit, +3.94% Coding, +7.81% RAG",
-    "performance_validation": "Current and original 24-result archives pass strict protocol validation; reports regenerate byte-identically; all mutations rejected",
+    "performance_hot_results": "Unrounded pair outcomes: S/L positive in 22/24 pairs (both regressions on Coding), S/N positive in 23/24; all nine S/N mean cells positive; B4 S/N +27.77% Blazedit, +3.94% Coding, +7.81% RAG",
+    "performance_validation": "Current and original 24-result archives pass strict protocol validation; measurement tables are unchanged and pair outcomes are recomputed from unrounded ratios; all mutations rejected",
+    "generic_protocol_validation": "G0, G3 independent-history, optional-warmup, and zero-draft records pass atomic write/read validation; strict N/L/S protocol remains enforced",
+    "current_kernel_evidence": "h20_results/p31-current-hybrid-suffix.log: 57 passed in 19.63s, exit 0 at target SHA",
     "submission_status": "Ready for human review; not submitted"
   }
 }

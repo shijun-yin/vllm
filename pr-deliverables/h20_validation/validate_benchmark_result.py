@@ -62,7 +62,7 @@ def validate_payload(payload, expected=None):
             f"Result manifest mismatch for {key}: {payload.get(key)!r} != {value!r}"
         )
     assert payload["device_name"], "Missing device name"
-    assert payload["warmup_wave"] is True, "Warmup wave is required"
+    assert payload["warmup_wave"] in (None, True, False), "Invalid warmup flag"
     assert payload["hot_rounds"] >= 0
     assert payload["measurement_waves_per_dataset"] == payload["hot_rounds"] + 1
     spec = payload["speculative_config"]
@@ -92,16 +92,23 @@ def validate_payload(payload, expected=None):
         assert len(result["dataset_sha256"]) == 64, dataset
         waves = result["waves"]
         assert len(waves) == payload["measurement_waves_per_dataset"], dataset
-        expected_names = ["cold"] + [
+        has_history = payload["history_offset"] is not None
+        first_wave = "measurement" if has_history else "cold"
+        expected_names = [first_wave] + [
             f"hot-{index}" for index in range(1, payload["hot_rounds"] + 1)
         ]
         assert [wave["wave"] for wave in waves] == expected_names, dataset
-        if payload["history_offset"] is not None:
+        history_wave = result["history_wave"]
+        if has_history:
             assert len(result["history_ids"]) == payload["num_prompts"], dataset
             assert not set(result["ids"]) & set(result["history_ids"]), dataset
-            assert result["history_wave"] is not None, dataset
+            assert isinstance(history_wave, dict), dataset
+            assert history_wave["wave"] == "history", dataset
+        else:
+            assert history_wave is None, dataset
         previous_end = None
-        for wave in waves:
+        timed_waves = ([history_wave] if has_history else []) + waves
+        for wave in timed_waves:
             start = wave["start_timestamp"]
             end = wave["end_timestamp"]
             seconds = wave["seconds"]
@@ -142,20 +149,24 @@ def validate_payload(payload, expected=None):
                     assert draft_tokens == accepted == 0, dataset
                 if draft_tokens == 0:
                     assert accepted == 0, dataset
-                expected_al = accepted / drafts if drafts else 0.0
-                assert math.isclose(
-                    expected_al,
-                    wave["accepted_per_draft"],
-                    rel_tol=1e-9,
-                    abs_tol=1e-9,
-                ), dataset
-                expected_acceptance = accepted / draft_tokens if draft_tokens else 0.0
-                assert math.isclose(
-                    expected_acceptance,
-                    wave["draft_token_acceptance"],
-                    rel_tol=1e-9,
-                    abs_tol=1e-9,
-                ), dataset
+                if drafts:
+                    assert math.isclose(
+                        accepted / drafts,
+                        wave["accepted_per_draft"],
+                        rel_tol=1e-9,
+                        abs_tol=1e-9,
+                    ), dataset
+                else:
+                    assert wave["accepted_per_draft"] is None, dataset
+                if draft_tokens:
+                    assert math.isclose(
+                        accepted / draft_tokens,
+                        wave["draft_token_acceptance"],
+                        rel_tol=1e-9,
+                        abs_tol=1e-9,
+                    ), dataset
+                else:
+                    assert wave["draft_token_acceptance"] is None, dataset
         if payload["mode"] == "splice":
             stats = result["hybrid_stats"]
             for key in (

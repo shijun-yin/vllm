@@ -32,11 +32,13 @@ The A/B/C review items are closed on this commit. Shared-corpus candidates requi
   29 passed, 785 deselected, 17 warnings in 12.26s
   ```
 
-- `/root/qwen35-9b-deploy/.venv/bin/python -m pytest tests/v1/spec_decode/test_hybrid_speculator.py tests/v1/spec_decode/test_suffix_speculator.py -q`:
+- `/root/qwen35-9b-deploy/.venv/bin/python -m pytest tests/v1/spec_decode/test_hybrid_speculator.py tests/v1/spec_decode/test_suffix_speculator.py -q` on `80c92491a3`:
 
   ```text
-  48 passed in 19.10s
+  57 passed in 19.63s
   ```
+
+  Raw commit, device, command, exit code, and output: `h20_results/p31-current-hybrid-suffix.log`.
 
 - Scheduler regression:
 
@@ -72,7 +74,7 @@ The A/B/C review items are closed on this commit. Shared-corpus candidates requi
 
 - Sampling test status: the current Default checker compares splice/native and native/native_repeat logprobs, while target-only numerical checks are explicitly marked `structure_only`; distribution groups without an enabled assertion are `distribution_unchecked`. Current random K15 passes all four configurations with `unvalidated_categories=[]`. Default sync/async have 30/30 and 37/37 native and target rejected-after pairs; batch-invariant sync/async have 47/47 and 14/14. Default splice/native maximum logprob error is `1.1920923270736239e-07`, with the native repeat baseline at the same magnitude. The random rejected-after intersection is empty in all four reports, so only the separate random-distribution and rejected-after logprob checks are claimed. The 27 sampling CPU checks and four DFlash2 comparator CPU checks pass.
 
-- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and is independently apply/tree verified; the current sampling CPU suite has 27 passing checks. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 archived Python 3.14.4 results pass the stricter validator and regenerate a byte-identical performance report; N/L swap and wrong-code mutation checks fail as expected.
+- Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and is independently apply/tree verified; the current sampling CPU suite has 27 passing checks. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 current Python 3.14.4 results pass the strict validator and regenerate `pr-performance-nls-80c/PERFORMANCE.md` byte-identically, including unrounded pair outcomes. Original measurement tables are unchanged. G0/G3, optional-warmup, zero-draft, and invalid-argument CPU checks pass; N/L swap, disabled warmup, and wrong-code inputs fail under the strict protocol.
 
 - Splice E2E: MTP, standard DFlash, DFlash2 at concurrency 1 and 2, and string-stop corpus exclusion pass on the current implementation. The DFlash2 batch case compares splice directly with native and uses native/native_repeat as the baseline; target retains the original approximate comparison. The `0.1` bound was not widened.
 
@@ -98,10 +100,11 @@ Current same-round hot-throughput results; the final column is the previous `770
 | B16 | Coding | 2 | +2.35% | +0.69% | +3.02% | +1.54% |
 | B16 | RAG | 2 | -0.53% | +8.13% | +7.52% | +7.17% |
 
-All nine S/N mean cells are positive. S/L is positive in all 24 per-seed pairs,
-which directly supports an incremental corpus benefit on repeated requests. Cold
-S/L is negative in 11/24 pairs, so this benefit must not be generalized to fresh
-independent traffic. Request-local matching is consistently beneficial for
+All nine S/N mean cells are positive. S/L is positive in 22/24 per-seed pairs,
+with both regressions on Coding, and S/N is positive in 23/24 pairs. These
+unrounded pair outcomes support an incremental corpus benefit on repeated requests
+without hiding individual regressions. Cold S/L is negative in 11/24 pairs, so this
+benefit must not be generalized to fresh independent traffic. Request-local matching is consistently beneficial for
 Blazedit, but not for Coding or RAG. See `pr-performance-nls-80c/PERFORMANCE.md`
 for cold and hot aggregates. The `7702b96c4f` and local-only matrices remain
 historical sensitivity references, not the current same-round evidence.
