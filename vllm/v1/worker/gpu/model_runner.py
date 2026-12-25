@@ -330,7 +330,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
                 self.speculator = init_speculator(
                     self.vllm_config, self.device, self.req_states
                 )
-                self.splice = getattr(self.speculator, "suffix_splice", None)
+                self.splice = self.speculator.suffix_splice
 
             self.use_aux_hidden_state_outputs = (
                 self.speculative_config.uses_aux_hidden_states
