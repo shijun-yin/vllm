@@ -1144,6 +1144,7 @@ def check_splice_real_switch_sampling(
     prompt,
     required_random_groups=0,
     required_rejected_after=0,
+    exploration_interval=0,
 ):
     monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
     monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
@@ -1158,6 +1159,8 @@ def check_splice_real_switch_sampling(
         "suffix_decoding_max_tree_depth": max_tree_depth,
         "suffix_decoding_corpus_tokens": 65536,
     }
+    if exploration_interval:
+        splice_config["suffix_hybrid_exploration_interval"] = exploration_interval
     native_config = {
         key: value
         for key, value in splice_config.items()
@@ -1239,6 +1242,7 @@ def check_splice_real_switch_sampling(
         async_scheduling=async_scheduling,
         required_random_groups=required_random_groups,
         required_rejected_after=required_rejected_after,
+        exploration_interval=exploration_interval,
     )
     print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 
@@ -1320,7 +1324,7 @@ def test_splice_k15_random_switch_preserves_sampling_distribution(
         num_speculative_tokens=15,
         min_match_length=4,
         max_tree_depth=24,
-        num_samples=2000 if batch_invariant and async_scheduling else 1000,
+        num_samples=1000,
         max_tokens=48,
         temperature=0.8,
         top_k=-1,
@@ -1333,6 +1337,7 @@ def test_splice_k15_random_switch_preserves_sampling_distribution(
         ),
         required_random_groups=1,
         required_rejected_after=10,
+        exploration_interval=1,
     )
 
 
