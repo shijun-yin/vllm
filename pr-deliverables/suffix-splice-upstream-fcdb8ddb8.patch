@@ -336,7 +336,7 @@ index ed4ca1ea1c..5018e38c1e 100644
      config = _watermarked_vllm_config()
      config.watermark_config = WatermarkConfig(
 diff --git a/tests/v1/core/test_scheduler.py b/tests/v1/core/test_scheduler.py
-index 801ca05bc1..df61fbc9d5 100644
+index 801ca05bc1..7fd3351e39 100644
 --- a/tests/v1/core/test_scheduler.py
 +++ b/tests/v1/core/test_scheduler.py
 @@ -907,6 +907,44 @@ def test_pooling_chunked_prefill_can_finish_at_max_model_len():
@@ -498,16 +498,17 @@ index 801ca05bc1..df61fbc9d5 100644
  def test_check_stop_min_tokens():
      """Test that sampled stop tokens still finish under min_tokens."""
      from vllm.v1.core.sched.utils import check_stop
-@@ -5734,6 +5872,7 @@ def test_abort_request_when_structured_output_fsm_cannot_advance():
+@@ -5734,6 +5872,8 @@ def test_abort_request_when_structured_output_fsm_cannot_advance():
      scheduler.kv_event_publisher = Mock()
      scheduler.finished_req_ids = set()
      scheduler.finished_req_ids_dict = None
 +    scheduler.finished_req_token_lengths = {}
++    scheduler.finished_req_corpus_excluded_ids = set()
      scheduler.aux_output_connector = None
      scheduler.grammar_compile_error_reqs = {}
      scheduler.encoder_cache_mismatch_reqs = set()
 diff --git a/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py b/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py
-index 8113a0b2cb..7ceefe5497 100644
+index 8113a0b2cb..1023d57143 100644
 --- a/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py
 +++ b/tests/v1/e2e/spec_decode/ngram_suffix/test_ngram_suffix.py
 @@ -2,12 +2,16 @@
@@ -537,10 +538,24 @@ index 8113a0b2cb..7ceefe5497 100644
  
  @pytest.fixture
  def disable_vllm_compile_cache_on_rocm(request: pytest.FixtureRequest) -> None:
-@@ -203,3 +210,440 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
+@@ -203,3 +210,420 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
          unfiltered, _ = generate(prompts, SamplingParams(**stochastic))
          num_unfiltered_below = num_below_min_p(unfiltered)
          assert num_unfiltered_below > 0
++
++
++def _greedy_completions(expected, actual):
++    assert len(expected) == len(actual)
++    for expected_output, actual_output in zip(expected, actual, strict=True):
++        expected_completion = expected_output.outputs[0]
++        actual_completion = actual_output.outputs[0]
++        assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
++        assert expected_completion.finish_reason == actual_completion.finish_reason
++        yield expected_completion, actual_completion
++
++
++def _greedy_logprob_input(completion):
++    return completion.token_ids, completion.text, completion.logprobs
 +
 +
 +def check_greedy_sequence_close(
@@ -548,19 +563,14 @@ index 8113a0b2cb..7ceefe5497 100644
 +):
 +    if near_tie_tol is None:
 +        near_tie_tol = 0.1 if check_common_prefix else 0.0
-+    assert len(expected) == len(actual)
-+    for expected_output, actual_output in zip(expected, actual, strict=True):
-+        expected_completion = expected_output.outputs[0]
-+        actual_completion = actual_output.outputs[0]
-+        assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
-+        assert expected_completion.finish_reason == actual_completion.finish_reason
-+        for position, (token_0, token_1) in enumerate(
-+            zip(expected_completion.token_ids, actual_completion.token_ids)
-+        ):
-+            logprobs_0 = expected_completion.logprobs[position]
-+            logprobs_1 = actual_completion.logprobs[position]
-+            if token_0 == token_1:
-+                if check_common_prefix:
++    for expected_completion, actual_completion in _greedy_completions(expected, actual):
++        if check_common_prefix:
++            for position, (token_0, token_1) in enumerate(
++                zip(expected_completion.token_ids, actual_completion.token_ids)
++            ):
++                logprobs_0 = expected_completion.logprobs[position]
++                logprobs_1 = actual_completion.logprobs[position]
++                if token_0 == token_1:
 +                    logprob_0 = logprobs_0[token_0].logprob
 +                    logprob_1 = logprobs_1[token_1].logprob
 +                    assert math.isclose(
@@ -569,34 +579,22 @@ index 8113a0b2cb..7ceefe5497 100644
 +                        f"{name}: logprob mismatch at {position}: "
 +                        f"{logprob_0} != {logprob_1}"
 +                    )
-+                continue
-+            if not check_common_prefix:
++                    continue
++                assert token_0 in logprobs_1 and token_1 in logprobs_0, (
++                    f"{name}: divergent token missing at {position}"
++                )
++                margin_0 = logprobs_0[token_0].logprob - logprobs_0[token_1].logprob
++                margin_1 = logprobs_1[token_1].logprob - logprobs_1[token_0].logprob
++                assert (
++                    abs(margin_0) <= near_tie_tol and abs(margin_1) <= near_tie_tol
++                ), (
++                    f"{name}: non-near-tie divergence at {position}: "
++                    f"margins {margin_0} and {margin_1}"
++                )
 +                break
-+            assert token_0 in logprobs_1 and token_1 in logprobs_0, (
-+                f"{name}: divergent token missing at {position}"
-+            )
-+            margin_0 = logprobs_0[token_0].logprob - logprobs_0[token_1].logprob
-+            margin_1 = logprobs_1[token_1].logprob - logprobs_1[token_0].logprob
-+            assert abs(margin_0) <= near_tie_tol and abs(margin_1) <= near_tie_tol, (
-+                f"{name}: non-near-tie divergence at {position}: "
-+                f"margins {margin_0} and {margin_1}"
-+            )
-+            break
 +        check_logprobs_close(
-+            outputs_0_lst=[
-+                (
-+                    expected_completion.token_ids,
-+                    expected_completion.text,
-+                    expected_completion.logprobs,
-+                )
-+            ],
-+            outputs_1_lst=[
-+                (
-+                    actual_completion.token_ids,
-+                    actual_completion.text,
-+                    actual_completion.logprobs,
-+                )
-+            ],
++            outputs_0_lst=[_greedy_logprob_input(expected_completion)],
++            outputs_1_lst=[_greedy_logprob_input(actual_completion)],
 +            name_0="target",
 +            name_1=name,
 +            near_tie_tol=near_tie_tol,
@@ -604,27 +602,10 @@ index 8113a0b2cb..7ceefe5497 100644
 +
 +
 +def check_greedy_output_close(expected, actual, name):
-+    assert len(expected) == len(actual)
-+    for expected_output, actual_output in zip(expected, actual, strict=True):
-+        expected_completion = expected_output.outputs[0]
-+        actual_completion = actual_output.outputs[0]
-+        assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
-+        assert expected_completion.finish_reason == actual_completion.finish_reason
++    for expected_completion, actual_completion in _greedy_completions(expected, actual):
 +        check_logprobs_close(
-+            outputs_0_lst=[
-+                (
-+                    expected_completion.token_ids,
-+                    expected_completion.text,
-+                    expected_completion.logprobs,
-+                )
-+            ],
-+            outputs_1_lst=[
-+                (
-+                    actual_completion.token_ids,
-+                    actual_completion.text,
-+                    actual_completion.logprobs,
-+                )
-+            ],
++            outputs_0_lst=[_greedy_logprob_input(expected_completion)],
++            outputs_1_lst=[_greedy_logprob_input(actual_completion)],
 +            name_0="target",
 +            name_1=name,
 +            always_check_logprobs=True,
@@ -979,7 +960,7 @@ index 8113a0b2cb..7ceefe5497 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..4435c323d5 100644
+index 7cbe482761..6fa1ff0b8b 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,50 +1,60 @@
@@ -1058,7 +1039,7 @@ index 7cbe482761..4435c323d5 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +72,1325 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +72,1309 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -1182,7 +1163,6 @@ index 7cbe482761..4435c323d5 100644
 +                        "native_draft": native_draft,
 +                        "draft": final_draft,
 +                        "first_difference": first_difference,
-+                        "prefix_len": splice.prefix_len,
 +                    }
 +            return drafts
 +
@@ -1225,6 +1205,14 @@ index 7cbe482761..4435c323d5 100644
 +        return None
 +    logprobs = completion.logprobs[position]
 +    return logprobs[token].logprob if token in logprobs else None
++
++
++def _pairing_status(matches, expected):
++    if not expected:
++        return "not_applicable"
++    if matches < 10 or matches / expected < 0.1:
++        return "insufficient_coverage"
++    return "checked"
 +
 +
 +def check_splice_affected_positions(
@@ -1303,8 +1291,6 @@ index 7cbe482761..4435c323d5 100644
 +        if event["rejected"]:
 +            kind = "rejected" if accepted == draft_offset else "rejected_after"
 +            positions.append((kind, accepted))
-+        if not positions:
-+            continue
 +        reached_events += 1
 +        output = splice_outputs[event["request_id"]]
 +        token_ids = output.outputs[0].token_ids
@@ -1425,7 +1411,6 @@ index 7cbe482761..4435c323d5 100644
 +        f"Insufficient affected distribution groups: {compared}"
 +    )
 +
-+    matched = {(kind, mode): 0 for kind in affected for mode in other_outputs}
 +    expected = Counter(kind for kind, *_ in event_logprobs)
 +    logprob_errors = defaultdict(list)
 +    native_target_errors = defaultdict(list)
@@ -1458,7 +1443,6 @@ index 7cbe482761..4435c323d5 100644
 +            error = abs(splice_logprob - other_logprob)
 +            assert math.isfinite(error), f"Non-finite logprob error at {position}"
 +            logprob_errors[kind, mode].append(error)
-+            matched[kind, mode] += 1
 +            group_matches[group_key][mode] += 1
 +        if "native" in reference_logprobs and "target" in reference_logprobs:
 +            native_target_errors[kind].append(
@@ -1483,33 +1467,22 @@ index 7cbe482761..4435c323d5 100644
 +                    "matches": matches,
 +                    "expected": expected_count,
 +                    "coverage": ratio,
-+                    "status": (
-+                        "not_applicable"
-+                        if not expected_count
-+                        else "checked"
-+                        if matches >= 10 and ratio >= 0.1
-+                        else "insufficient_coverage"
-+                    ),
++                    "status": _pairing_status(matches, expected_count),
 +                }
 +            group["logprob_coverage"][kind] = coverage
 +
-+    matched_by_kind = {
-+        kind: {mode: matched[kind, mode] for mode in other_outputs} for kind in affected
-+    }
 +    unvalidated = set()
 +    for kind in affected:
 +        if expected[kind] and not compared[kind]:
 +            unvalidated.add(kind)
 +        for mode in other_outputs:
-+            matches = matched_by_kind[kind][mode]
-+            if expected[kind] > 0 and (
-+                matches == 0 or matches < 10 or matches / expected[kind] < 0.1
-+            ):
++            matches = len(logprob_errors.get((kind, mode), []))
++            if expected[kind] > 0 and (matches < 10 or matches / expected[kind] < 0.1):
 +                unvalidated.add(kind)
 +    for kind in ("accepted", "rejected"):
 +        for mode in other_outputs:
 +            expected_count = expected[kind]
-+            matches = matched_by_kind[kind][mode]
++            matches = len(logprob_errors.get((kind, mode), []))
 +            coverage = matches / expected_count
 +            assert matches >= 10 and coverage >= 0.2, (
 +                f"Insufficient {kind} logprob coverage at {mode}: "
@@ -1519,7 +1492,7 @@ index 7cbe482761..4435c323d5 100644
 +    for kind in affected:
 +        for mode in other_outputs:
 +            expected_count = expected[kind]
-+            matches = matched_by_kind[kind][mode]
++            matches = len(logprob_errors.get((kind, mode), []))
 +            errors = logprob_errors.get((kind, mode), [])
 +            coverage = matches / expected_count if expected_count else 0.0
 +            drift = max(errors, default=0.0)
@@ -1552,13 +1525,7 @@ index 7cbe482761..4435c323d5 100644
 +                "expected": expected_count,
 +                "missing": expected_count - matches,
 +                "coverage": coverage,
-+                "status": (
-+                    "not_applicable"
-+                    if not expected_count
-+                    else "insufficient_coverage"
-+                    if matches == 0 or matches < 10 or coverage < 0.1
-+                    else "checked"
-+                ),
++                "status": _pairing_status(matches, expected_count),
 +                "median_absolute_error": median(errors) if errors else None,
 +                "p95_absolute_error": (
 +                    sorted(errors)[int(0.95 * (len(errors) - 1))] if errors else None
@@ -1618,7 +1585,6 @@ index 7cbe482761..4435c323d5 100644
 +        "native_draft": [10, 20, 30, 32],
 +        "draft": [10, 20, 31, 33],
 +        "first_difference": 2,
-+        "prefix_len": 1,
 +    }
 +    return [
 +        {
@@ -1694,7 +1660,6 @@ index 7cbe482761..4435c323d5 100644
 +                "native_draft": [10, 20, 30, 32],
 +                "draft": [10, 21, 31, 33],
 +                "first_difference": 1,
-+                "prefix_len": 1,
 +                "accepted": accepted,
 +                "verified": accepted + 1,
 +                "rejected": True,
@@ -2417,10 +2382,10 @@ index dcc5db9ae7..c4b0b8d930 100644
 +        _validate(enable_trace_replay=True, splice_mode="splice")
 diff --git a/tests/v1/spec_decode/test_hybrid_speculator.py b/tests/v1/spec_decode/test_hybrid_speculator.py
 new file mode 100644
-index 0000000000..fa46a64edb
+index 0000000000..9bb5e5a571
 --- /dev/null
 +++ b/tests/v1/spec_decode/test_hybrid_speculator.py
-@@ -0,0 +1,483 @@
+@@ -0,0 +1,466 @@
 +# SPDX-License-Identifier: Apache-2.0
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 +
@@ -2438,6 +2403,104 @@ index 0000000000..fa46a64edb
 +    pytest.skip("requires a CUDA-like GPU", allow_module_level=True)
 +
 +DEVICE = torch.device("cuda")
++
++
++def _publish(
++    model_stats,
++    suffix_stats,
++    *,
++    model=None,
++    suffix=None,
++    prefix=1,
++    route_index=0,
++    exploration_interval=0,
++    min_expected=0.0,
++    k=None,
++    stats_k=None,
++    num_valid=None,
++    match_len=4,
++    structured=False,
++    num_sampled=1,
++    last_state=None,
++):
++    if model is None:
++        model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
++    if suffix is None:
++        suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
++    k = model.shape[1] if k is None else k
++    stats_k = model_stats.shape[1] if stats_k is None else stats_k
++    if num_valid is None:
++        num_valid = k - prefix
++    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
++    if last_state is None:
++        last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
++        last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
++        last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
++    else:
++        last_use_suffix, last_buckets, last_valid = last_state
++    _hybrid_route_publish_kernel[(1,)](
++        torch.full((1,), num_valid, dtype=torch.int32, device=DEVICE),
++        torch.tensor([match_len], dtype=torch.int32, device=DEVICE),
++        torch.zeros(1, dtype=torch.int32, device=DEVICE),
++        model,
++        model.stride(0),
++        suffix,
++        suffix.stride(0),
++        model_stats,
++        suffix_stats,
++        torch.full((1,), structured, dtype=torch.bool, device=DEVICE),
++        torch.tensor([2], dtype=torch.int64, device=DEVICE),
++        torch.full((1,), num_sampled, dtype=torch.int32, device=DEVICE),
++        route_index,
++        output,
++        output.stride(0),
++        last_use_suffix,
++        last_buckets,
++        last_valid,
++        MIN_MATCH=4,
++        K=k,
++        STATS_K=stats_k,
++        K_PO2=1 << (k - 1).bit_length(),
++        PREFIX=prefix,
++        MIN_EXPECTED=min_expected,
++        EXPLORATION_INTERVAL=exploration_interval,
++    )
++    return output, last_use_suffix, last_buckets, last_valid
++
++
++def _observe(
++    model_stats,
++    suffix_stats,
++    last_use_suffix,
++    last_buckets,
++    last_valid,
++    *,
++    k,
++    prefix=1,
++    slots=(2,),
++    structured=False,
++    num_sampled=2,
++    num_rejected=1,
++):
++    count = len(slots)
++    _hybrid_observe_kernel[(count,)](
++        torch.tensor(slots, dtype=torch.int64, device=DEVICE),
++        (
++            torch.tensor(structured, dtype=torch.bool, device=DEVICE)
++            if isinstance(structured, list)
++            else torch.full((count,), structured, dtype=torch.bool, device=DEVICE)
++        ),
++        torch.full((count,), num_sampled, dtype=torch.int32, device=DEVICE),
++        torch.full((count,), num_rejected, dtype=torch.int32, device=DEVICE),
++        model_stats,
++        suffix_stats,
++        last_use_suffix,
++        last_buckets,
++        last_valid,
++        K=k,
++        K_PO2=1 << (k - 1).bit_length(),
++        PREFIX=prefix,
++    )
 +
 +
 +def test_splice_route_maturity_prefix_and_identical_tail():
@@ -2474,59 +2537,29 @@ index 0000000000..fa46a64edb
 +def test_splice_publish_and_observe_last_slot(k, stats_k):
 +    model = torch.arange(k, dtype=torch.int64, device=DEVICE).unsqueeze(0) + 100
 +    suffix = torch.arange(k - 1, dtype=torch.int64, device=DEVICE).unsqueeze(0) + 1000
-+    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
-+    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-+    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
-+    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
-+    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
 +    model_stats = torch.zeros((18, stats_k, 2), dtype=torch.int64, device=DEVICE)
 +    suffix_stats = torch.zeros((18, stats_k, 2), dtype=torch.int64, device=DEVICE)
-+    _hybrid_route_publish_kernel[(1,)](
-+        torch.full((1,), k - 1, dtype=torch.int32, device=DEVICE),
-+        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-+        model,
-+        model.stride(0),
-+        suffix,
-+        suffix.stride(0),
++    output, last_use_suffix, last_buckets, last_valid = _publish(
 +        model_stats,
 +        suffix_stats,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        idx_mapping,
-+        torch.ones(1, dtype=torch.int32, device=DEVICE),
-+        0,
-+        output,
-+        output.stride(0),
-+        last_use_suffix,
-+        last_buckets,
-+        last_valid,
-+        MIN_MATCH=4,
-+        K=k,
-+        STATS_K=stats_k,
-+        K_PO2=1 << (k - 1).bit_length(),
-+        PREFIX=1,
-+        QUALITY_GATE=False,
-+        MIN_EXPECTED=0.0,
-+        EXPLORATION_INTERVAL=0,
++        model=model,
++        suffix=suffix,
++        k=k,
++        stats_k=stats_k,
++        num_valid=k - 1,
 +    )
 +    assert output[0, 0].item() == 100
 +    assert output[0, 1:].cpu().tolist() == suffix[0].cpu().tolist()
 +    assert last_use_suffix[2].item()
 +    assert last_valid[2].item() == k
 +
-+    _hybrid_observe_kernel[(1,)](
-+        idx_mapping,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        torch.tensor([2], dtype=torch.int32, device=DEVICE),
-+        torch.tensor([1], dtype=torch.int32, device=DEVICE),
++    _observe(
 +        model_stats,
 +        suffix_stats,
 +        last_use_suffix,
 +        last_buckets,
 +        last_valid,
-+        K=stats_k,
-+        K_PO2=1 << (stats_k - 1).bit_length(),
-+        PREFIX=1,
++        k=stats_k,
 +    )
 +    assert model_stats[3, 0].cpu().tolist() == [1, 1]
 +    assert model_stats[:3].sum().item() == 0
@@ -2542,66 +2575,31 @@ index 0000000000..fa46a64edb
 +def test_splice_identical_tail_does_not_update_comparison_stats(
 +    num_sampled, num_rejected
 +):
-+    k = 3
 +    model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
 +    suffix = model[:, 1:].clone()
-+    model_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
-+    suffix_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
++    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
 +    model_stats[3, :, 0] = 1
 +    model_stats[3, :, 1] = 10
 +    suffix_stats[3, :, 0] = 4
 +    suffix_stats[3, :, 1] = 10
 +    model_before = model_stats.clone()
 +    suffix_before = suffix_stats.clone()
-+    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
-+    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-+    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
-+    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
-+    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
-+    _hybrid_route_publish_kernel[(1,)](
-+        torch.full((1,), k - 1, dtype=torch.int32, device=DEVICE),
-+        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-+        model,
-+        model.stride(0),
-+        suffix,
-+        suffix.stride(0),
-+        model_stats,
-+        suffix_stats,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        idx_mapping,
-+        torch.ones(1, dtype=torch.int32, device=DEVICE),
-+        0,
-+        output,
-+        output.stride(0),
-+        last_use_suffix,
-+        last_buckets,
-+        last_valid,
-+        MIN_MATCH=4,
-+        K=k,
-+        STATS_K=k,
-+        K_PO2=4,
-+        PREFIX=1,
-+        QUALITY_GATE=False,
-+        MIN_EXPECTED=0.0,
-+        EXPLORATION_INTERVAL=0,
++    _, last_use_suffix, last_buckets, last_valid = _publish(
++        model_stats, suffix_stats, model=model, suffix=suffix, num_valid=2
 +    )
 +    assert not last_use_suffix[2].item()
 +    assert last_buckets[2].item() == -1
 +
-+    _hybrid_observe_kernel[(1,)](
-+        idx_mapping,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        torch.tensor([num_sampled], dtype=torch.int32, device=DEVICE),
-+        torch.tensor([num_rejected], dtype=torch.int32, device=DEVICE),
++    _observe(
 +        model_stats,
 +        suffix_stats,
 +        last_use_suffix,
 +        last_buckets,
 +        last_valid,
-+        K=k,
-+        K_PO2=4,
-+        PREFIX=1,
++        k=3,
++        num_sampled=num_sampled,
++        num_rejected=num_rejected,
 +    )
 +    assert torch.equal(model_stats, model_before)
 +    assert torch.equal(suffix_stats, suffix_before)
@@ -2615,44 +2613,17 @@ index 0000000000..fa46a64edb
 +    prefix=1,
 +    route_index=0,
 +    exploration_interval=0,
++    min_expected=0.0,
 +):
-+    if model is None:
-+        model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
-+    if suffix is None:
-+        suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
-+    k = model.shape[1]
-+    stats_k = model_stats.shape[1]
-+    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-+    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
-+    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
-+    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
-+    _hybrid_route_publish_kernel[(1,)](
-+        torch.tensor([k - prefix], dtype=torch.int32, device=DEVICE),
-+        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-+        model,
-+        model.stride(0),
-+        suffix,
-+        suffix.stride(0),
++    _, last_use_suffix, _, _ = _publish(
 +        model_stats,
 +        suffix_stats,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        torch.tensor([2], dtype=torch.int64, device=DEVICE),
-+        torch.ones(1, dtype=torch.int32, device=DEVICE),
-+        route_index,
-+        output,
-+        output.stride(0),
-+        last_use_suffix,
-+        last_buckets,
-+        last_valid,
-+        MIN_MATCH=4,
-+        K=k,
-+        STATS_K=stats_k,
-+        K_PO2=1 << (k - 1).bit_length(),
-+        PREFIX=prefix,
-+        QUALITY_GATE=False,
-+        MIN_EXPECTED=0.0,
-+        EXPLORATION_INTERVAL=exploration_interval,
++        model=model,
++        suffix=suffix,
++        prefix=prefix,
++        route_index=route_index,
++        exploration_interval=exploration_interval,
++        min_expected=min_expected,
 +    )
 +    return last_use_suffix[2].item()
 +
@@ -2698,25 +2669,57 @@ index 0000000000..fa46a64edb
 +    assert not _route_single(model_stats, suffix_stats, exploration_interval=1)
 +
 +
++def test_splice_min_expected_threshold_boundaries():
++    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
++    model_stats[3, :, 1] = 100
++    suffix_stats[3, :, 0] = 100
++    suffix_stats[3, :, 1] = 100
++    p = torch.tensor(1 / 102, dtype=torch.float32)
++    q = torch.tensor(101 / 102, dtype=torch.float32)
++    score = (p + p * q + p * q * q).item()
++
++    assert _route_single(model_stats, suffix_stats)
++    assert _route_single(model_stats, suffix_stats, min_expected=0.0)
++    assert _route_single(model_stats, suffix_stats, min_expected=score - 1e-6)
++    assert _route_single(model_stats, suffix_stats, min_expected=score)
++    assert not _route_single(model_stats, suffix_stats, min_expected=score + 1e-6)
++    assert not _route_single(model_stats, suffix_stats, min_expected=3.0)
++    assert not _route_single(
++        model_stats,
++        suffix_stats,
++        min_expected=score - 1e-6,
++        exploration_interval=1,
++    )
++    assert _route_single(
++        model_stats,
++        suffix_stats,
++        min_expected=score + 1e-6,
++        exploration_interval=1,
++    )
++
++    suffix_stats[3, :, 1] = 0
++    assert _route_single(model_stats, suffix_stats, min_expected=3.0)
++    model_stats[3, :, 1] = 0
++    suffix_stats[3, :, 1] = 100
++    assert not _route_single(model_stats, suffix_stats, min_expected=0.0)
++
++
 +def test_splice_structured_output_skips_only_masked_rows():
 +    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
 +    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
 +    last_use_suffix = torch.zeros(2, dtype=torch.bool, device=DEVICE)
 +    last_buckets = torch.full((2,), 3, dtype=torch.int32, device=DEVICE)
 +    last_valid = torch.full((2,), 2, dtype=torch.int32, device=DEVICE)
-+    _hybrid_observe_kernel[(2,)](
-+        torch.tensor([0, 1], dtype=torch.int64, device=DEVICE),
-+        torch.tensor([False, True], dtype=torch.bool, device=DEVICE),
-+        torch.tensor([2, 2], dtype=torch.int32, device=DEVICE),
-+        torch.tensor([1, 1], dtype=torch.int32, device=DEVICE),
++    _observe(
 +        model_stats,
 +        suffix_stats,
 +        last_use_suffix,
 +        last_buckets,
 +        last_valid,
-+        K=3,
-+        K_PO2=4,
-+        PREFIX=1,
++        k=3,
++        slots=(0, 1),
++        structured=[False, True],
 +    )
 +
 +    assert model_stats[3, 0].cpu().tolist() == [1, 1]
@@ -2728,99 +2731,44 @@ index 0000000000..fa46a64edb
 +
 +@pytest.mark.parametrize(("k", "prefix"), [(1, 1), (1, 2)])
 +def test_splice_small_k_clears_stale_candidate(k, prefix):
-+    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
-+    last_use_suffix = torch.full((3,), True, dtype=torch.bool, device=DEVICE)
-+    last_buckets = torch.full((3,), 3, dtype=torch.int32, device=DEVICE)
-+    last_valid = torch.full((3,), k, dtype=torch.int32, device=DEVICE)
-+    model = torch.tensor([[100]], dtype=torch.int64, device=DEVICE)
-+    suffix = torch.tensor([[1000]], dtype=torch.int64, device=DEVICE)
++    state = (
++        torch.full((3,), True, dtype=torch.bool, device=DEVICE),
++        torch.full((3,), 3, dtype=torch.int32, device=DEVICE),
++        torch.full((3,), k, dtype=torch.int32, device=DEVICE),
++    )
 +    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
 +    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
-+    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-+    _hybrid_route_publish_kernel[(1,)](
-+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-+        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-+        model,
-+        model.stride(0),
-+        suffix,
-+        suffix.stride(0),
++    output, *state = _publish(
 +        model_stats,
 +        suffix_stats,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        idx_mapping,
-+        torch.ones(1, dtype=torch.int32, device=DEVICE),
-+        0,
-+        output,
-+        output.stride(0),
-+        last_use_suffix,
-+        last_buckets,
-+        last_valid,
-+        MIN_MATCH=4,
-+        K=k,
-+        STATS_K=3,
-+        K_PO2=1,
-+        PREFIX=prefix,
-+        QUALITY_GATE=False,
-+        MIN_EXPECTED=0.0,
-+        EXPLORATION_INTERVAL=0,
++        model=torch.tensor([[100]], dtype=torch.int64, device=DEVICE),
++        suffix=torch.tensor([[1000]], dtype=torch.int64, device=DEVICE),
++        k=k,
++        prefix=prefix,
++        num_valid=0,
++        last_state=state,
 +    )
 +
 +    assert output.item() == 100
-+    assert not last_use_suffix[2].item()
-+    assert last_buckets[2].item() == -1
-+    _hybrid_observe_kernel[(1,)](
-+        idx_mapping,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        torch.tensor([2], dtype=torch.int32, device=DEVICE),
-+        torch.tensor([1], dtype=torch.int32, device=DEVICE),
-+        model_stats,
-+        suffix_stats,
-+        last_use_suffix,
-+        last_buckets,
-+        last_valid,
-+        K=3,
-+        K_PO2=4,
-+        PREFIX=prefix,
-+    )
++    assert not state[0][2].item()
++    assert state[1][2].item() == -1
++    _observe(model_stats, suffix_stats, *state, k=3, prefix=prefix)
 +    assert model_stats.sum().item() == 0
 +    assert suffix_stats.sum().item() == 0
-+    assert last_valid[2].item() == 0
++    assert state[2][2].item() == 0
 +
-+    model = torch.tensor([[100, 101]], dtype=torch.int64, device=DEVICE)
-+    suffix = torch.tensor([[1000]], dtype=torch.int64, device=DEVICE)
-+    output = torch.zeros((1, 2), dtype=torch.int64, device=DEVICE)
-+    _hybrid_route_publish_kernel[(1,)](
-+        torch.ones(1, dtype=torch.int32, device=DEVICE),
-+        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-+        model,
-+        model.stride(0),
-+        suffix,
-+        suffix.stride(0),
++    output, *state = _publish(
 +        model_stats,
 +        suffix_stats,
-+        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-+        idx_mapping,
-+        torch.ones(1, dtype=torch.int32, device=DEVICE),
-+        0,
-+        output,
-+        output.stride(0),
-+        last_use_suffix,
-+        last_buckets,
-+        last_valid,
-+        MIN_MATCH=4,
-+        K=2,
-+        STATS_K=3,
-+        K_PO2=2,
-+        PREFIX=1,
-+        QUALITY_GATE=False,
-+        MIN_EXPECTED=0.0,
-+        EXPLORATION_INTERVAL=0,
++        model=torch.tensor([[100, 101]], dtype=torch.int64, device=DEVICE),
++        suffix=torch.tensor([[1000]], dtype=torch.int64, device=DEVICE),
++        k=2,
++        num_valid=1,
++        last_state=state,
 +    )
 +    assert output[0].cpu().tolist() == [100, 1000]
-+    assert last_use_suffix[2].item()
-+    assert last_buckets[2].item() == 3
++    assert state[0][2].item()
++    assert state[1][2].item() == 3
 +
 +
 +def run_suffix_query(
@@ -3428,7 +3376,7 @@ index 2a1a59e722..af32e40a29 100644
      # Whether any scheduled request uses structured output with speculative
      # decoding. Set only in async scheduling case.
 diff --git a/vllm/v1/core/sched/scheduler.py b/vllm/v1/core/sched/scheduler.py
-index ee72e5b80a..e4bb09fdb0 100644
+index ee72e5b80a..2d2b5ef20e 100644
 --- a/vllm/v1/core/sched/scheduler.py
 +++ b/vllm/v1/core/sched/scheduler.py
 @@ -277,6 +277,8 @@ class Scheduler(SchedulerInterface):
@@ -3480,7 +3428,7 @@ index ee72e5b80a..e4bb09fdb0 100644
          self.reset_preempted_req_ids = set()
  
      def _update_request_as_session(
-@@ -2895,8 +2909,19 @@ class Scheduler(SchedulerInterface):
+@@ -2895,8 +2909,15 @@ class Scheduler(SchedulerInterface):
                  # Capture finish_reason BEFORE _handle_stopped_request, which may
                  # reset the status to WAITING for streaming requests that continue.
                  finish_reason = request.get_finished_reason()
@@ -3491,16 +3439,12 @@ index ee72e5b80a..e4bb09fdb0 100644
 +                        request.sampling_params is not None
 +                        and request.sampling_params.stop
 +                    ) or request.status == RequestStatus.FINISHED_ERROR:
-+                        excluded_ids = getattr(
-+                            self, "finished_req_corpus_excluded_ids", None
-+                        )
-+                        if excluded_ids is not None:
-+                            excluded_ids.add(req_id)
++                        self.finished_req_corpus_excluded_ids.add(req_id)
 +                    self.finished_req_token_lengths[req_id] = final_token_length
                      kv_transfer_params, ec_transfer_params = self._free_request(request)
                      aux_objects = request.aux_objects
                      if (
-@@ -3585,6 +3610,7 @@ class Scheduler(SchedulerInterface):
+@@ -3585,6 +3606,7 @@ class Scheduler(SchedulerInterface):
                  self.finished_recving_kv_req_ids.discard(request.request_id)
                  self.failed_recving_kv_req_ids.discard(request.request_id)
  
@@ -3549,7 +3493,7 @@ index f8b41beaf8..8ba0313a0c 100644
      # Per-Mamba-group explicit prefill checkpoints indexed by batch row:
      # group_id -> {row_idx: (checkpoint_offset, checkpoint_block_id)}.
 diff --git a/vllm/v1/worker/gpu/model_runner.py b/vllm/v1/worker/gpu/model_runner.py
-index d28dda726f..9a89c60c72 100644
+index d28dda726f..aeb5592c4f 100644
 --- a/vllm/v1/worker/gpu/model_runner.py
 +++ b/vllm/v1/worker/gpu/model_runner.py
 @@ -301,9 +301,12 @@ class GPUModelRunner(LoRAModelRunnerMixin):
@@ -3579,7 +3523,7 @@ index d28dda726f..9a89c60c72 100644
                  self.speculator = init_speculator(
                      self.vllm_config, self.device, self.req_states
                  )
-+                self.splice = getattr(self.speculator, "suffix_splice", None)
++                self.splice = self.speculator.suffix_splice
  
              self.use_aux_hidden_state_outputs = (
                  self.speculative_config.uses_aux_hidden_states
@@ -3696,10 +3640,10 @@ index 0000000000..208f01a7cb
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 diff --git a/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
 new file mode 100644
-index 0000000000..4d4662d15e
+index 0000000000..c89fe93aef
 --- /dev/null
 +++ b/vllm/v1/worker/gpu/spec_decode/hybrid/speculator.py
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,338 @@
 +# SPDX-License-Identifier: Apache-2.0
 +# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
 +
@@ -3749,7 +3693,6 @@ index 0000000000..4d4662d15e
 +    STATS_K: tl.constexpr,
 +    K_PO2: tl.constexpr,
 +    PREFIX: tl.constexpr,
-+    QUALITY_GATE: tl.constexpr,
 +    MIN_EXPECTED: tl.constexpr,
 +    EXPLORATION_INTERVAL: tl.constexpr,
 +):
@@ -3787,44 +3730,24 @@ index 0000000000..4d4662d15e
 +    )
 +    mature = history_mature & model_mature
 +    better = splice_score > model_score
-+    if QUALITY_GATE:
++    if MIN_EXPECTED > 0:
 +        better = better & (splice_score >= MIN_EXPECTED)
 +    select = (~history_mature) | (mature & better)
 +    if EXPLORATION_INTERVAL > 0:
 +        explore = mature & ((route_index + b) % EXPLORATION_INTERVAL == 0)
 +        select = tl.where(explore, ~select, select)
 +    required = K - PREFIX
-+    prefix_valid = (
-+        tl.sum(
-+            (
-+                tl.load(
-+                    model_drafts_ptr + b * model_drafts_stride + k,
-+                    mask=k < PREFIX,
-+                    other=0,
-+                )
-+                < 0
-+            ).to(tl.int32),
-+            axis=0,
-+        )
-+        == 0
-+    )
++    model = tl.load(model_drafts_ptr + b * model_drafts_stride + k, mask=mask, other=-1)
 +    tail_mask = mask & (k >= PREFIX)
-+    model_tail = tl.load(
-+        model_drafts_ptr + b * model_drafts_stride + k,
-+        mask=tail_mask,
++    suffix_pos = k - PREFIX
++    suffix = tl.load(
++        suffix_drafts_ptr + b * suffix_drafts_stride + suffix_pos,
++        mask=mask & (suffix_pos >= 0),
 +        other=-1,
 +    )
-+    suffix_tail = tl.load(
-+        suffix_drafts_ptr + b * suffix_drafts_stride + k - PREFIX,
-+        mask=tail_mask,
-+        other=-2,
-+    )
++    prefix_valid = tl.sum(((model < 0) & (k < PREFIX)).to(tl.int32), axis=0) == 0
 +    different_tail = (
-+        tl.sum(
-+            tl.where(tail_mask, model_tail != suffix_tail, 0).to(tl.int32),
-+            axis=0,
-+        )
-+        > 0
++        tl.sum(tl.where(tail_mask, model != suffix, 0).to(tl.int32), axis=0) > 0
 +    )
 +    select = select & different_tail
 +
@@ -3836,13 +3759,6 @@ index 0000000000..4d4662d15e
 +    )
 +    use_suffix = valid & select & ~tl.load(structured_output_mask_ptr + b)
 +    req = tl.load(idx_mapping_ptr + b)
-+    model = tl.load(model_drafts_ptr + b * model_drafts_stride + k, mask=mask, other=-1)
-+    suffix_pos = k - PREFIX
-+    suffix = tl.load(
-+        suffix_drafts_ptr + b * suffix_drafts_stride + suffix_pos,
-+        mask=mask & (suffix_pos >= 0),
-+        other=-1,
-+    )
 +    take_suffix = use_suffix & (k >= PREFIX)
 +    out = tl.where(take_suffix, suffix, model)
 +    tl.store(output_ptr + b * output_stride + k, out, mask=mask)
@@ -4011,7 +3927,6 @@ index 0000000000..4d4662d15e
 +        num_sampled: torch.Tensor,
 +        k: int,
 +    ) -> torch.Tensor:
-+        self.output_drafts[: input_batch.num_reqs, k:].fill_(-1)
 +        _hybrid_route_publish_kernel[(input_batch.num_reqs,)](
 +            self.suffix.num_valid,
 +            self.suffix.match_lens,
@@ -4036,7 +3951,6 @@ index 0000000000..4d4662d15e
 +            STATS_K=self.num_speculative_steps,
 +            K_PO2=triton.next_power_of_2(k),
 +            PREFIX=self.prefix_len,
-+            QUALITY_GATE=self.min_expected is not None,
 +            MIN_EXPECTED=self.min_expected or 0.0,
 +            EXPLORATION_INTERVAL=self.exploration_interval,
 +        )
@@ -4139,7 +4053,7 @@ index 5e6f016d25..94e049187e 100644
 -            )
 +        validate_suffix_decoding_parameters(spec)
 diff --git a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py b/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
-index 90ab284621..a4008030bb 100644
+index 90ab284621..a32873218e 100644
 --- a/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
 +++ b/vllm/v1/worker/gpu/spec_decode/suffix/speculator.py
 @@ -15,9 +15,11 @@ Extends the n-gram speculator with the two parts of SuffixDecoding
@@ -4174,7 +4088,7 @@ index 90ab284621..a4008030bb 100644
      MAX_DEPTH: tl.constexpr,
      BLOCK: tl.constexpr,
  ):
-@@ -97,35 +106,67 @@ def _suffix_local_scan_kernel(
+@@ -97,23 +106,48 @@ def _suffix_local_scan_kernel(
      row = token_ids_ptr + req * token_ids_stride
  
      scratch_off = b * scratch_stride + blk
@@ -4193,7 +4107,8 @@ index 90ab284621..a4008030bb 100644
 +        return
  
      pos = blk * BLOCK + tl.arange(0, BLOCK).to(tl.int64)
-     active = (pos >= 1) & (pos < seq_len) & (num_sampled > 0)
+-    active = (pos >= 1) & (pos < seq_len) & (num_sampled > 0)
++    active = (pos >= 1) & (pos < seq_len)
 +    if REQUIRE_FULL:
 +        active = active & (pos + K <= seq_len)
      match_len = tl.zeros([BLOCK], dtype=tl.int64)
@@ -4226,11 +4141,8 @@ index 90ab284621..a4008030bb 100644
  
      score = tl.where(match_len > 0, match_len * Lp1 + pos, 0)
      tl.store(scratch_ptr + scratch_off, tl.max(score, axis=0))
- 
- 
- @triton.jit
--def _corpus_draft(
-+def _corpus_draft_impl(
+@@ -123,9 +157,16 @@ def _suffix_local_scan_kernel(
+ def _corpus_draft(
      row,
      seq_len,
 +    batch_idx,
@@ -4246,21 +4158,7 @@ index 90ab284621..a4008030bb 100644
      HASH_MUL: tl.constexpr,
      NUM_BUCKETS: tl.constexpr,
      SLOTS: tl.constexpr,
-@@ -133,6 +174,7 @@ def _corpus_draft(
-     DEPTH_PO2: tl.constexpr,
-     K: tl.constexpr,
-     K_PO2: tl.constexpr,
-+    KEY_MODE: tl.constexpr,
- ):
-     """(match_len, draft, num_tokens) from the corpus for one request.
- 
-@@ -144,41 +186,75 @@ def _corpus_draft(
-     (prefix-consistent; ties go to the newest candidate), and the chain with
-     the highest sum of per-token probabilities wins (ties: longer L).
-     """
--    C: tl.constexpr = 2 * SLOTS
-+    C: tl.constexpr = 2 * SLOTS if KEY_MODE == 0 else SLOTS
-     c_iota = tl.arange(0, C).to(tl.int64)
+@@ -149,14 +190,31 @@ def _corpus_draft(
      d_iota = tl.arange(0, DEPTH_PO2).to(tl.int64)
      k_iota = tl.arange(0, K_PO2).to(tl.int64)
  
@@ -4296,15 +4194,14 @@ index 90ab284621..a4008030bb 100644
          hv = (hv ^ tok.to(tl.int64)) * HASH_MUL
          if d == 1:
              bucket2 = _bucket(hv, NUM_BUCKETS)
-     bucket4 = _bucket(hv, NUM_BUCKETS)
--    is4 = c_iota < SLOTS
-+    is4 = (KEY_MODE == 1) | ((KEY_MODE == 0) & (c_iota < SLOTS))
+@@ -164,21 +222,38 @@ def _corpus_draft(
+     is4 = c_iota < SLOTS
      key_len = tl.where(is4, 4, 2)
      slot = tl.where(
 -        is4, bucket4 * SLOTS + c_iota, (NUM_BUCKETS + bucket2) * SLOTS + c_iota - SLOTS
 +        is4,
 +        bucket4 * SLOTS + c_iota,
-+        (NUM_BUCKETS + bucket2) * SLOTS + (c_iota % SLOTS),
++        (NUM_BUCKETS + bucket2) * SLOTS + c_iota - SLOTS,
      )
      vals = tl.load(table_ptr + slot)
      cpos = vals & 0xFFFFFFFF
@@ -4344,7 +4241,7 @@ index 90ab284621..a4008030bb 100644
      # Both buckets often hold the same position; count it once.
      dup = (
          (cpos[:, None] == cpos[None, :])
-@@ -189,12 +265,14 @@ def _corpus_draft(
+@@ -189,12 +264,14 @@ def _corpus_draft(
  
      # Continuations, cut at the first document separator.
      cont_pos = cpos[:, None] + k_iota[None, :]
@@ -4364,7 +4261,7 @@ index 90ab284621..a4008030bb 100644
  
      # Candidates sharing a match length draft identical chains; score each
      # distinct length once.
-@@ -205,6 +283,14 @@ def _corpus_draft(
+@@ -205,6 +282,14 @@ def _corpus_draft(
      )
      first = ok & (tl.max(same_len.to(tl.int32), axis=0) == 0)
  
@@ -4379,126 +4276,11 @@ index 90ab284621..a4008030bb 100644
      # A token's probability is its vote count over the candidates still
      # alive, which is the previous token's count, so a chain's score
      # telescopes to (sum of its vote counts) / (candidates at the start).
-@@ -252,28 +338,156 @@ def _corpus_draft(
+@@ -251,29 +336,40 @@ def _corpus_draft(
+     return best_len, best_chain, best_n
  
  
- @triton.jit
-+def _corpus_draft(
-+    row,
-+    seq_len,
-+    batch_idx,
-+    table_ptr,
-+    corpus_ptr,
-+    corpus_doc_tags_ptr,
-+    corpus_len,
-+    query_prefix_ptr,
-+    query_prefix_stride,
-+    QUERY_PREFIX: tl.constexpr,
-+    REQUIRE_FULL: tl.constexpr,
-+    MIN_MATCH: tl.constexpr,
-+    HASH_MUL: tl.constexpr,
-+    NUM_BUCKETS: tl.constexpr,
-+    SLOTS: tl.constexpr,
-+    MAX_DEPTH: tl.constexpr,
-+    DEPTH_PO2: tl.constexpr,
-+    K: tl.constexpr,
-+    K_PO2: tl.constexpr,
-+    KEY_MODE: tl.constexpr,
-+):
-+    if KEY_MODE == 0:
-+        return _corpus_draft_impl(
-+            row,
-+            seq_len,
-+            batch_idx,
-+            table_ptr,
-+            corpus_ptr,
-+            corpus_doc_tags_ptr,
-+            corpus_len,
-+            query_prefix_ptr,
-+            query_prefix_stride,
-+            QUERY_PREFIX,
-+            REQUIRE_FULL,
-+            MIN_MATCH,
-+            HASH_MUL,
-+            NUM_BUCKETS,
-+            SLOTS,
-+            MAX_DEPTH,
-+            DEPTH_PO2,
-+            K,
-+            K_PO2,
-+            0,
-+        )
-+    if KEY_MODE == 2:
-+        result = _corpus_draft_impl(
-+            row,
-+            seq_len,
-+            batch_idx,
-+            table_ptr,
-+            corpus_ptr,
-+            corpus_doc_tags_ptr,
-+            corpus_len,
-+            query_prefix_ptr,
-+            query_prefix_stride,
-+            QUERY_PREFIX,
-+            REQUIRE_FULL,
-+            MIN_MATCH,
-+            HASH_MUL,
-+            NUM_BUCKETS,
-+            SLOTS,
-+            MAX_DEPTH,
-+            DEPTH_PO2,
-+            K,
-+            K_PO2,
-+            1,
-+        )
-+        if result[0] > 0:
-+            return result
-+        return _corpus_draft_impl(
-+            row,
-+            seq_len,
-+            batch_idx,
-+            table_ptr,
-+            corpus_ptr,
-+            corpus_doc_tags_ptr,
-+            corpus_len,
-+            query_prefix_ptr,
-+            query_prefix_stride,
-+            QUERY_PREFIX,
-+            REQUIRE_FULL,
-+            MIN_MATCH,
-+            HASH_MUL,
-+            NUM_BUCKETS,
-+            SLOTS,
-+            MAX_DEPTH,
-+            DEPTH_PO2,
-+            K,
-+            K_PO2,
-+            2,
-+        )
-+    return _corpus_draft_impl(
-+        row,
-+        seq_len,
-+        batch_idx,
-+        table_ptr,
-+        corpus_ptr,
-+        corpus_doc_tags_ptr,
-+        corpus_len,
-+        query_prefix_ptr,
-+        query_prefix_stride,
-+        QUERY_PREFIX,
-+        REQUIRE_FULL,
-+        MIN_MATCH,
-+        HASH_MUL,
-+        NUM_BUCKETS,
-+        SLOTS,
-+        MAX_DEPTH,
-+        DEPTH_PO2,
-+        K,
-+        K_PO2,
-+        1,
-+    )
-+
-+
+-@triton.jit
 +@triton.jit(do_not_specialize=["num_blocks"])
  def _suffix_finalize_kernel(
      token_ids_ptr,  # *int32  [max_num_reqs, token_ids_stride]
@@ -4536,15 +4318,7 @@ index 90ab284621..a4008030bb 100644
      HASH_MUL: tl.constexpr,
      NUM_BUCKETS: tl.constexpr,
      SLOTS: tl.constexpr,
-@@ -282,6 +496,7 @@ def _suffix_finalize_kernel(
-     K: tl.constexpr,
-     K_PO2: tl.constexpr,
-     NB_PO2: tl.constexpr,
-+    KEY_MODE: tl.constexpr,
- ):
-     b = tl.program_id(0).to(tl.int64)
-     req = tl.load(idx_mapping_ptr + b).to(tl.int64)
-@@ -289,6 +504,25 @@ def _suffix_finalize_kernel(
+@@ -289,6 +385,25 @@ def _suffix_finalize_kernel(
      num_sampled = tl.load(num_sampled_ptr + b)
      last_tok = tl.load(last_sampled_ptr + req)
      row = token_ids_ptr + req * token_ids_stride
@@ -4570,7 +4344,7 @@ index 90ab284621..a4008030bb 100644
  
      # Best match in the request's own history.
      nb = tl.arange(0, NB_PO2).to(tl.int64)
-@@ -299,33 +533,43 @@ def _suffix_finalize_kernel(
+@@ -299,44 +414,54 @@ def _suffix_finalize_kernel(
      l_len = l_score // Lp1
      l_pos = l_score - l_len * Lp1
  
@@ -4622,7 +4396,6 @@ index 90ab284621..a4008030bb 100644
 +                DEPTH_PO2,
 +                K,
 +                K_PO2,
-+                KEY_MODE,
 +            )
 +            # The longer match wins; ties go to the request's own history.
 +            use_corpus = g_len > l_len
@@ -4636,7 +4409,9 @@ index 90ab284621..a4008030bb 100644
      else:
          match_len = l_len
          source = tl.zeros((), tl.int64)
-@@ -335,8 +579,10 @@ def _suffix_finalize_kernel(
+ 
+-    draft_ok = draft_ok & (num_sampled > 0)
+     num_valid = tl.sum(draft_ok.to(tl.int32), axis=0)
      # Invalid slots fall back to the last sampled token; they are verified as
      # ordinary (rejectable) drafts, so the fill value only affects efficiency.
      out = tl.where(draft_ok, draft, last_tok)
@@ -4648,7 +4423,7 @@ index 90ab284621..a4008030bb 100644
  
      if ADAPTIVE:
          # Per-position confidence for adaptive verification: the observed
-@@ -397,10 +643,11 @@ def _suffix_observe_kernel(
+@@ -397,10 +522,11 @@ def _suffix_observe_kernel(
  def _suffix_ingest_kernel(
      token_ids_ptr,  # *int32  [max_num_reqs, token_ids_stride]
      token_ids_stride,
@@ -4661,7 +4436,7 @@ index 90ab284621..a4008030bb 100644
      corpus_len,
      head_ptr,  # *int64  [1]  next write offset
      doc_seq_ptr,  # *int64  [1]  documents ingested so far
-@@ -428,20 +675,23 @@ def _suffix_ingest_kernel(
+@@ -428,20 +554,23 @@ def _suffix_ingest_kernel(
      f = tl.program_id(0).to(tl.int64)
      blk = tl.program_id(1).to(tl.int64)
      cap = tl.cast(corpus_len, tl.int64)
@@ -4691,7 +4466,7 @@ index 90ab284621..a4008030bb 100644
          )
          n_i = tl.maximum(end_i - start_i, 0)
          head = tl.where(head + n_i + 1 > cap, 0, head) + n_i + 1
-@@ -456,10 +706,11 @@ def _suffix_ingest_kernel(
+@@ -456,10 +585,11 @@ def _suffix_ingest_kernel(
      keep_sep = sep >= 0
      later = head + n + 1
      for g in range(f + 1, num_docs):
@@ -4706,7 +4481,7 @@ index 90ab284621..a4008030bb 100644
          )
          n_g = tl.maximum(end_g - start_g, 0)
          later = tl.where(later + n_g + 1 > cap, 0, later)
-@@ -469,12 +720,20 @@ def _suffix_ingest_kernel(
+@@ -469,12 +599,20 @@ def _suffix_ingest_kernel(
          later += n_g + 1
      if blk == 0:
          tl.store(corpus_ptr + sep, -1, mask=keep_sep)
@@ -4727,7 +4502,7 @@ index 90ab284621..a4008030bb 100644
      # Index each position j under its preceding 2 and 4 tokens, when they lie
      # in the document. Entries order by (document, position), so atomic_max
      # keeps the newest occurrence regardless of execution order.
-@@ -553,6 +812,11 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -553,6 +691,11 @@ class SuffixSpeculator(BaseSpeculator):
          self.corpus = torch.full(
              (max(self.corpus_len, 1),), -1, dtype=torch.int32, device=device
          )
@@ -4739,7 +4514,7 @@ index 90ab284621..a4008030bb 100644
          self.table = torch.full(
              (2, self.num_buckets if self.has_corpus else 1, _BUCKET_SLOTS),
              -1,
-@@ -576,6 +840,10 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -576,6 +719,10 @@ class SuffixSpeculator(BaseSpeculator):
          self.num_valid = torch.zeros(
              self.max_num_reqs, dtype=torch.int32, device=device
          )
@@ -4750,7 +4525,7 @@ index 90ab284621..a4008030bb 100644
  
          # Adaptive verification (optional): per-slot confidences from
          # acceptance statistics learned online.
-@@ -608,6 +876,7 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -608,6 +755,7 @@ class SuffixSpeculator(BaseSpeculator):
      def reset_state(self) -> None:
          """Forget everything learned so far (used after the warmup requests)."""
          self.corpus.fill_(-1)
@@ -4758,7 +4533,7 @@ index 90ab284621..a4008030bb 100644
          self.table.fill_(-1)
          self.corpus_head.zero_()
          self.doc_seq.zero_()
-@@ -625,6 +894,14 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -625,6 +773,14 @@ class SuffixSpeculator(BaseSpeculator):
          return None
  
      def on_requests_finished(self, finished_req_ids: Iterable[str]) -> None:
@@ -4773,7 +4548,7 @@ index 90ab284621..a4008030bb 100644
          """Add finished responses to the corpus before their slots are freed."""
          if not self.has_corpus:
              return
-@@ -635,26 +912,30 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -635,26 +791,30 @@ class SuffixSpeculator(BaseSpeculator):
          # this kernel runs.
          docs = []
          for req_id in sorted(finished_req_ids):
@@ -4810,7 +4585,7 @@ index 90ab284621..a4008030bb 100644
          _suffix_ingest_kernel[
              (num_docs, triton.cdiv(self.max_model_len, _INGEST_BLOCK))
          ](
-@@ -662,8 +943,9 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -662,8 +822,9 @@ class SuffixSpeculator(BaseSpeculator):
              token_ids.stride(0),
              docs_gpu,
              num_docs,
@@ -4821,7 +4596,7 @@ index 90ab284621..a4008030bb 100644
              self.corpus_len,
              self.corpus_head,
              self.doc_seq,
-@@ -679,6 +961,102 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -679,6 +840,101 @@ class SuffixSpeculator(BaseSpeculator):
          self.corpus_head.copy_(self.ingest_out[0:1])
          self.doc_seq.copy_(self.ingest_out[1:2])
  
@@ -4916,7 +4691,6 @@ index 90ab284621..a4008030bb 100644
 +            K_PO2=max(1, triton.next_power_of_2(num_tokens)),
 +            # Keep the JIT signature stable; num_scan_blocks masks stale slots.
 +            NB_PO2=max(1, triton.next_power_of_2(self.n_blocks)),
-+            KEY_MODE=0,
 +            num_warps=4,
 +        )
 +        return self.drafts[: input_batch.num_reqs]
@@ -4924,7 +4698,7 @@ index 90ab284621..a4008030bb 100644
      @torch.inference_mode()
      def propose(
          self,
-@@ -704,8 +1082,6 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -704,8 +960,6 @@ class SuffixSpeculator(BaseSpeculator):
          if dummy_run:
              return self.drafts[:num_reqs]
  
@@ -4933,7 +4707,7 @@ index 90ab284621..a4008030bb 100644
          idx_mapping = input_batch.idx_mapping
          k_po2 = max(1, triton.next_power_of_2(self.num_speculative_steps))
  
-@@ -729,49 +1105,40 @@ class SuffixSpeculator(BaseSpeculator):
+@@ -729,49 +983,40 @@ class SuffixSpeculator(BaseSpeculator):
              if self.num_steps % _STATS_HALF_LIFE == 0:
                  self.accept_stats.bitwise_right_shift_(1)
  

@@ -1,25 +1,31 @@
-# Validation status — 80c92491a3
+# Validation status — 2dc0c9f775 (WIP)
 
 ## Completed
 
-- A1/A2 shared-corpus candidate fixes are implemented. Candidate starts and continuations must belong to the response of the same current document. Index document IDs, matched-source ownership, response eligibility, and one-position-one-vote are checked before ranking.
-- The new prompt-drafting and stale-document tie regressions fail on `ca1ea7370b` as expected (`3 failed, 1 passed`). With the fix, all 40 suffix kernel tests and all 57 hybrid/suffix tests pass on `80c92491a3`; raw log: `h20_results/p31-current-hybrid-suffix.log` (`57 passed in 19.63s`, exit 0).
-- B1/B2 CPU checks: `27 passed, 19 deselected`. Default checks splice/native and native/native_repeat logprob drift, marks target-only checks as `structure_only`, and marks unchecked distribution groups as `distribution_unchecked`. Random K15 requires both native and target rejected-after coverage and separately reports the randomness/rejected-after/numerical-check intersection.
-- Current random K15 passes all four configurations with `unvalidated_categories=[]`:
-  - Default sync: 30 native and 30 target rejected-after pairs.
-  - Default async: 37 native and 37 target pairs.
-  - Batch-invariant sync: 47 native and 47 target pairs.
-  - Batch-invariant async: 14 native and 14 target pairs.
-  - Default splice/native maximum logprob error is `1.1920923270736239e-07`; the native repeat baseline has the same magnitude. The random rejected-after intersection is empty in all four reports, so no random rejected-after distribution equivalence is claimed.
-- B3 comparator CPU checks: `4 passed, 10 deselected`. DFlash2 batch compares splice directly with native and native/native_repeat, while target retains its original approximate comparison. DFlash2 single/double request, MTP, standard DFlash, and string-stop E2E all pass without widening the `0.1` bound.
-- C archive validation covers wave names, timestamp ordering, output throughput, draft counters, actual splice prefix/min-match, device, and warmup. The generic path accepts G0, G3 with independent history, optional warmup, and legal zero-draft records; strict N/L/S still rejects disabled warmup, wrong device/configuration, N/L swaps, and wrong code. Invalid arguments fail before model loading. Current and original 24-result archives pass and regenerate reports with identical measurements and computed pair outcomes.
-- D documentation states that globally decayed sparse buckets can remain in cold-start routing; the quality threshold is not a hard guarantee for low-frequency buckets.
-- Current Python 3.14.4 N/L/S matrix completed all 24 runs at `80c92491a3` with matching manifests. Using unrounded pair ratios, hot S/L is positive in 22/24 pairs (both regressions on Coding), hot S/N is positive in 23/24, and all nine S/N means are positive. B4 S/N is +27.77% Blazedit, +3.94% Coding, and +7.81% RAG. Cold S/L is negative in 11/24 pairs; repeated-request gains are not generalized to independent traffic.
-- Patch SHA-256 is `9268778890053cc98cc1ba45ddeb131f434dc36e4ab8c6a6a9809e4ef9af30a6`. Applying it to clean `fcdb8ddb8c` produces target tree `653b38b580497864754e6fc3f24a3fcd64e61d6c`, matching `80c92491a3cfc121f45af43e19f69969248a1fa2`.
+- D1/D2 removed the unused query dispatch and duplicate post-early-exit checks.
+- D3/D5/R1 simplified publication, quality-gate configuration, and draft-vector reads.
+- D4 removed reflection fallbacks covered by base-class and constructor invariants.
+- R5/R6 shared real kernel fixtures and removed duplicate sampling/greedy bookkeeping without changing thresholds.
+- The current kernel suite passes `58 passed in 17.75s`; raw log: `h20_results/p32-simplified-kernels.log`.
+- MTP, standard DFlash, DFlash2 single/double request, and string-stop E2E pass across the staged runs and an isolated retry. Standard DFlash first failed initialization because no KV cache blocks were available, then passed alone (`h20_results/p32-dflash-memory-retry.log`). No tolerance or skip was added.
+- All 27 sampling CPU checks and four DFlash2 comparator CPU checks pass on the simplified commit.
+- C1 is corrected by unrounded aggregation: hot S/L 22/24, hot S/N 23/24, all nine mean S/N cells positive; cold S/L is negative in 11/24 pairs.
+- C2 accepts legal G0/G3, optional-warmup, and zero-draft records with atomic write/read validation. Strict N/L/S still rejects disabled warmup, invalid configuration, N/L swaps, and wrong code. Invalid arguments fail before model loading.
+- The previous current-code kernel evidence is retained separately (`p31-current-hybrid-suffix.log`, 57 passed at `80c92491a3`).
 
-## Scope and remaining human work
+## Open validation
 
-The branch is ready for human line-by-line review and submission. No upstream PR has been created. The human submitter must review the change and rerun relevant tests as required by vLLM's contribution policy. H20 results remain historical evidence from an earlier implementation and are not presented as current-code measurements.
+The real-model sampling suite has not run on `2dc0c9f775`; the user paused E2E. Random K15 evidence at `80c92491a3` remains reference-only. No new N/L/S matrix was run for the simplification, and no performance improvement is claimed. The existing 24-result matrix at `80c92491a3` is valid reference evidence, not a measurement of this candidate.
+
+Do not submit this WIP as a final PR before the user allows the remaining real-model validation and it passes.
+
+## Patch
+
+- Target: `2dc0c9f775ec57520b97d6d151d5e4b0a0c7005c`
+- Target tree: `0e15bd5627920cca178868d615562d2275ad0017`
+- Patch SHA-256: `d3b0df57aaabe65969ba974487ddbf4ac316d4a04e66c494844ca48837c11637`
+- Applying the patch to clean `fcdb8ddb8c` produces exactly the target tree.
+- The simplification removes 208 net lines relative to `80c92491a3`; the full PR has 25 changed files, 3728 insertions, and 183 deletions.
 
 ## Evidence
 
@@ -32,5 +38,7 @@ The branch is ready for human line-by-line review and submission. No upstream PR
 - `h20_results/p30-nls-current-resume.log`
 - `h20_results/p31-c2-protocol-checks.log`
 - `h20_results/p31-current-hybrid-suffix.log`
+- `h20_results/p32-simplified-kernels.log`
+- `h20_results/p32-simplified-e2e.log`
+- `h20_results/p32-dflash-memory-retry.log`
 - `pr-performance-nls-80c/PERFORMANCE.md`
-- `pr-performance-nls-80c/VERIFIED_REPORT.md`

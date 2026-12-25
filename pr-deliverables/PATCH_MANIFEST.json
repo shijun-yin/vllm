@@ -1,26 +1,20 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "80c92491a3cfc121f45af43e19f69969248a1fa2",
-  "target_tree_sha": "653b38b580497864754e6fc3f24a3fcd64e61d6c",
+  "target_sha": "2dc0c9f775ec57520b97d6d151d5e4b0a0c7005c",
+  "target_tree_sha": "0e15bd5627920cca178868d615562d2275ad0017",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "9268778890053cc98cc1ba45ddeb131f434dc36e4ab8c6a6a9809e4ef9af30a6",
+  "patch_sha256": "d3b0df57aaabe65969ba974487ddbf4ac316d4a04e66c494844ca48837c11637",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "shared_candidate_regressions_before_fix": "3 failed, 1 passed: prompt drafting and stale-document tie reproduced",
-    "shared_candidate_regressions_after_fix": "40 suffix kernel tests passed; 57 hybrid/suffix tests passed",
-    "sampling_cpu_checks": "27 passed, 19 deselected",
-    "dflash2_comparator_cpu_checks": "4 passed, 10 deselected",
-    "splice_e2e": "MTP, standard DFlash, DFlash2 single/double request, and string-stop exclusion passed",
-    "dflash2_batch_status": "passed by comparing splice directly with native and native/native_repeat baseline; 0.1 bound unchanged",
-    "random_k15_current_commit": "All four configurations passed with unvalidated_categories=[]; 30/37 default and 47/14 batch-invariant rejected-after pairs per sync/async mode",
-    "random_rejected_after_intersection": "0 groups in all four reports; no random rejected-after distribution claim",
-    "performance_python": "Python 3.14.4; all 24 current N/L/S runs completed at 80c92491a3 with matching manifests",
-    "performance_hot_results": "Unrounded pair outcomes: S/L positive in 22/24 pairs (both regressions on Coding), S/N positive in 23/24; all nine S/N mean cells positive; B4 S/N +27.77% Blazedit, +3.94% Coding, +7.81% RAG",
-    "performance_validation": "Current and original 24-result archives pass strict protocol validation; measurement tables are unchanged and pair outcomes are recomputed from unrounded ratios; all mutations rejected",
-    "generic_protocol_validation": "G0, G3 independent-history, optional-warmup, and zero-draft records pass atomic write/read validation; strict N/L/S protocol remains enforced",
-    "current_kernel_evidence": "h20_results/p31-current-hybrid-suffix.log: 57 passed in 19.63s, exit 0 at target SHA",
-    "submission_status": "Ready for human review; not submitted"
+    "simplification": "D1-D5, R1, R5, R6 completed; R2-R4 deferred; 208 net lines removed relative to 80c92491a3",
+    "current_kernel_tests": "58 passed in 17.75s; h20_results/p32-simplified-kernels.log",
+    "current_splice_e2e": "All five scenarios passed across staged runs and an isolated retry; the initial standard-DFlash memory failure is retained in the log",
+    "current_sampling_cpu": "27 sampling checks and four DFlash2 comparator checks passed",
+    "current_random_k15": "not run on the simplified commit; E2E paused by the user",
+    "performance_reference": "24 N/L/S results at 80c92491a3; hot S/L 22/24, hot S/N 23/24, all nine S/N means positive; no simplification performance claim",
+    "generic_protocol_validation": "G0/G3, optional-warmup, zero-draft, and pre-model argument checks passed; strict N/L/S validation remains enforced",
+    "submission_status": "WIP only; current real-model sampling validation is pending"
   }
 }
