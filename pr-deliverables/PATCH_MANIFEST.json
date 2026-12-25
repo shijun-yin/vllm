@@ -1,20 +1,22 @@
 {
   "baseline_sha": "fcdb8ddb8c0ef6007ed7740611302387bde3d7c6",
-  "target_sha": "2dc0c9f775ec57520b97d6d151d5e4b0a0c7005c",
-  "target_tree_sha": "0e15bd5627920cca178868d615562d2275ad0017",
+  "target_sha": "c8971a3aba7cc8f40bb823e531bf94ea24f615e7",
+  "target_tree_sha": "34e6164a583e1c8d7c7f51ab74d8bc12f9bbfab1",
   "patch_path": "pr-deliverables/suffix-splice-upstream-fcdb8ddb8.patch",
-  "patch_sha256": "d3b0df57aaabe65969ba974487ddbf4ac316d4a04e66c494844ca48837c11637",
+  "patch_sha256": "814e73242963a55814bca177f9dc5112f439b180251c7d8da1d6165ad9167272",
   "changed_files": 25,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "simplification": "D1-D5, R1, R5, R6 completed; R2-R4 deferred; 208 net lines removed relative to 80c92491a3",
-    "current_kernel_tests": "58 passed in 17.75s; h20_results/p32-simplified-kernels.log",
-    "current_splice_e2e": "All five scenarios passed across staged runs and an isolated retry; the initial standard-DFlash memory failure is retained in the log",
-    "current_sampling_cpu": "27 sampling checks and four DFlash2 comparator checks passed",
-    "current_random_k15": "not run on the simplified commit; E2E paused by the user",
+    "simplification": "D1-D5, R1, R5, R6 completed; R2-R4 deferred; 209 net lines removed relative to 80c92491a3",
+    "current_kernel_tests": "58 passed in 17.75s at 2dc0c9f775; later commits change tests only",
+    "current_splice_e2e": "All five scenarios passed across staged runs and an isolated retry; the initial standard-DFlash memory failure is retained",
+    "current_sampling": "All 13 scenarios have passing staged evidence; no numerical or output assertion failures; coverage-only failures were addressed without lowering thresholds",
+    "random_k15": "All four configurations pass with unvalidated_categories=[]; final BI async has 85/85 native and target rejected-after pairs with zero maximum error",
+    "random_rejected_after_intersection": "0 groups in every report; no random rejected-after distribution claim",
+    "cpu_checks": "27 sampling checks and four DFlash2 comparator checks passed",
     "performance_reference": "24 N/L/S results at 80c92491a3; hot S/L 22/24, hot S/N 23/24, all nine S/N means positive; no simplification performance claim",
     "generic_protocol_validation": "G0/G3, optional-warmup, zero-draft, and pre-model argument checks passed; strict N/L/S validation remains enforced",
-    "submission_status": "WIP only; current real-model sampling validation is pending"
+    "submission_status": "Ready for human review; not submitted"
   }
 }

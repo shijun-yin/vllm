@@ -960,7 +960,7 @@ index 8113a0b2cb..1023d57143 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..6fa1ff0b8b 100644
+index 7cbe482761..45c2965da8 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,50 +1,60 @@
@@ -1039,7 +1039,7 @@ index 7cbe482761..6fa1ff0b8b 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +72,1309 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +72,1308 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -2115,6 +2115,7 @@ index 7cbe482761..6fa1ff0b8b 100644
 +    prompt,
 +    required_random_groups=0,
 +    required_rejected_after=0,
++    exploration_interval=0,
 +):
 +    monkeypatch.setenv("VLLM_BATCH_INVARIANT", str(int(batch_invariant)))
 +    monkeypatch.setattr(envs, "VLLM_BATCH_INVARIANT", batch_invariant)
@@ -2129,6 +2130,8 @@ index 7cbe482761..6fa1ff0b8b 100644
 +        "suffix_decoding_max_tree_depth": max_tree_depth,
 +        "suffix_decoding_corpus_tokens": 65536,
 +    }
++    if exploration_interval:
++        splice_config["suffix_hybrid_exploration_interval"] = exploration_interval
 +    native_config = {
 +        key: value
 +        for key, value in splice_config.items()
@@ -2210,6 +2213,7 @@ index 7cbe482761..6fa1ff0b8b 100644
 +        async_scheduling=async_scheduling,
 +        required_random_groups=required_random_groups,
 +        required_rejected_after=required_rejected_after,
++        exploration_interval=exploration_interval,
 +    )
 +    print("SPLICE_AFFECTED_CHECK=" + json.dumps(report, sort_keys=True))
 +
@@ -2267,13 +2271,7 @@ index 7cbe482761..6fa1ff0b8b 100644
 +        num_speculative_tokens=15,
 +        min_match_length=4,
 +        max_tree_depth=24,
-+        num_samples=(
-+            2000
-+            if batch_invariant and not async_scheduling
-+            else 1000
-+            if batch_invariant
-+            else 500
-+        ),
++        num_samples=4000 if batch_invariant and not async_scheduling else 1000,
 +        max_tokens=32,
 +        temperature=0.8,
 +        top_k=-1,
@@ -2310,6 +2308,7 @@ index 7cbe482761..6fa1ff0b8b 100644
 +        ),
 +        required_random_groups=1,
 +        required_rejected_after=10,
++        exploration_interval=1,
 +    )
 +
 +
