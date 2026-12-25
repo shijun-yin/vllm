@@ -212,24 +212,33 @@ def test_ngram_verification_applies_logit_bias_and_min_p(
         assert num_unfiltered_below > 0
 
 
-def check_greedy_sequence_close(
-    expected, actual, name, near_tie_tol=None, check_common_prefix=False
-):
-    if near_tie_tol is None:
-        near_tie_tol = 0.1 if check_common_prefix else 0.0
+def _greedy_completions(expected, actual):
     assert len(expected) == len(actual)
     for expected_output, actual_output in zip(expected, actual, strict=True):
         expected_completion = expected_output.outputs[0]
         actual_completion = actual_output.outputs[0]
         assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
         assert expected_completion.finish_reason == actual_completion.finish_reason
-        for position, (token_0, token_1) in enumerate(
-            zip(expected_completion.token_ids, actual_completion.token_ids)
-        ):
-            logprobs_0 = expected_completion.logprobs[position]
-            logprobs_1 = actual_completion.logprobs[position]
-            if token_0 == token_1:
-                if check_common_prefix:
+        yield expected_completion, actual_completion
+
+
+def _greedy_logprob_input(completion):
+    return completion.token_ids, completion.text, completion.logprobs
+
+
+def check_greedy_sequence_close(
+    expected, actual, name, near_tie_tol=None, check_common_prefix=False
+):
+    if near_tie_tol is None:
+        near_tie_tol = 0.1 if check_common_prefix else 0.0
+    for expected_completion, actual_completion in _greedy_completions(expected, actual):
+        if check_common_prefix:
+            for position, (token_0, token_1) in enumerate(
+                zip(expected_completion.token_ids, actual_completion.token_ids)
+            ):
+                logprobs_0 = expected_completion.logprobs[position]
+                logprobs_1 = actual_completion.logprobs[position]
+                if token_0 == token_1:
                     logprob_0 = logprobs_0[token_0].logprob
                     logprob_1 = logprobs_1[token_1].logprob
                     assert math.isclose(
@@ -238,34 +247,22 @@ def check_greedy_sequence_close(
                         f"{name}: logprob mismatch at {position}: "
                         f"{logprob_0} != {logprob_1}"
                     )
-                continue
-            if not check_common_prefix:
+                    continue
+                assert token_0 in logprobs_1 and token_1 in logprobs_0, (
+                    f"{name}: divergent token missing at {position}"
+                )
+                margin_0 = logprobs_0[token_0].logprob - logprobs_0[token_1].logprob
+                margin_1 = logprobs_1[token_1].logprob - logprobs_1[token_0].logprob
+                assert (
+                    abs(margin_0) <= near_tie_tol and abs(margin_1) <= near_tie_tol
+                ), (
+                    f"{name}: non-near-tie divergence at {position}: "
+                    f"margins {margin_0} and {margin_1}"
+                )
                 break
-            assert token_0 in logprobs_1 and token_1 in logprobs_0, (
-                f"{name}: divergent token missing at {position}"
-            )
-            margin_0 = logprobs_0[token_0].logprob - logprobs_0[token_1].logprob
-            margin_1 = logprobs_1[token_1].logprob - logprobs_1[token_0].logprob
-            assert abs(margin_0) <= near_tie_tol and abs(margin_1) <= near_tie_tol, (
-                f"{name}: non-near-tie divergence at {position}: "
-                f"margins {margin_0} and {margin_1}"
-            )
-            break
         check_logprobs_close(
-            outputs_0_lst=[
-                (
-                    expected_completion.token_ids,
-                    expected_completion.text,
-                    expected_completion.logprobs,
-                )
-            ],
-            outputs_1_lst=[
-                (
-                    actual_completion.token_ids,
-                    actual_completion.text,
-                    actual_completion.logprobs,
-                )
-            ],
+            outputs_0_lst=[_greedy_logprob_input(expected_completion)],
+            outputs_1_lst=[_greedy_logprob_input(actual_completion)],
             name_0="target",
             name_1=name,
             near_tie_tol=near_tie_tol,
@@ -273,27 +270,10 @@ def check_greedy_sequence_close(
 
 
 def check_greedy_output_close(expected, actual, name):
-    assert len(expected) == len(actual)
-    for expected_output, actual_output in zip(expected, actual, strict=True):
-        expected_completion = expected_output.outputs[0]
-        actual_completion = actual_output.outputs[0]
-        assert len(expected_completion.token_ids) == len(actual_completion.token_ids)
-        assert expected_completion.finish_reason == actual_completion.finish_reason
+    for expected_completion, actual_completion in _greedy_completions(expected, actual):
         check_logprobs_close(
-            outputs_0_lst=[
-                (
-                    expected_completion.token_ids,
-                    expected_completion.text,
-                    expected_completion.logprobs,
-                )
-            ],
-            outputs_1_lst=[
-                (
-                    actual_completion.token_ids,
-                    actual_completion.text,
-                    actual_completion.logprobs,
-                )
-            ],
+            outputs_0_lst=[_greedy_logprob_input(expected_completion)],
+            outputs_1_lst=[_greedy_logprob_input(actual_completion)],
             name_0="target",
             name_1=name,
             always_check_logprobs=True,

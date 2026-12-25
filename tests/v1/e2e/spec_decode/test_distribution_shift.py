@@ -192,7 +192,6 @@ class SpliceSamplingProbe:
                         "native_draft": native_draft,
                         "draft": final_draft,
                         "first_difference": first_difference,
-                        "prefix_len": splice.prefix_len,
                     }
             return drafts
 
@@ -235,6 +234,14 @@ def _token_logprob(output, position, token):
         return None
     logprobs = completion.logprobs[position]
     return logprobs[token].logprob if token in logprobs else None
+
+
+def _pairing_status(matches, expected):
+    if not expected:
+        return "not_applicable"
+    if matches < 10 or matches / expected < 0.1:
+        return "insufficient_coverage"
+    return "checked"
 
 
 def check_splice_affected_positions(
@@ -313,8 +320,6 @@ def check_splice_affected_positions(
         if event["rejected"]:
             kind = "rejected" if accepted == draft_offset else "rejected_after"
             positions.append((kind, accepted))
-        if not positions:
-            continue
         reached_events += 1
         output = splice_outputs[event["request_id"]]
         token_ids = output.outputs[0].token_ids
@@ -435,7 +440,6 @@ def check_splice_affected_positions(
         f"Insufficient affected distribution groups: {compared}"
     )
 
-    matched = {(kind, mode): 0 for kind in affected for mode in other_outputs}
     expected = Counter(kind for kind, *_ in event_logprobs)
     logprob_errors = defaultdict(list)
     native_target_errors = defaultdict(list)
@@ -468,7 +472,6 @@ def check_splice_affected_positions(
             error = abs(splice_logprob - other_logprob)
             assert math.isfinite(error), f"Non-finite logprob error at {position}"
             logprob_errors[kind, mode].append(error)
-            matched[kind, mode] += 1
             group_matches[group_key][mode] += 1
         if "native" in reference_logprobs and "target" in reference_logprobs:
             native_target_errors[kind].append(
@@ -493,33 +496,22 @@ def check_splice_affected_positions(
                     "matches": matches,
                     "expected": expected_count,
                     "coverage": ratio,
-                    "status": (
-                        "not_applicable"
-                        if not expected_count
-                        else "checked"
-                        if matches >= 10 and ratio >= 0.1
-                        else "insufficient_coverage"
-                    ),
+                    "status": _pairing_status(matches, expected_count),
                 }
             group["logprob_coverage"][kind] = coverage
 
-    matched_by_kind = {
-        kind: {mode: matched[kind, mode] for mode in other_outputs} for kind in affected
-    }
     unvalidated = set()
     for kind in affected:
         if expected[kind] and not compared[kind]:
             unvalidated.add(kind)
         for mode in other_outputs:
-            matches = matched_by_kind[kind][mode]
-            if expected[kind] > 0 and (
-                matches == 0 or matches < 10 or matches / expected[kind] < 0.1
-            ):
+            matches = len(logprob_errors.get((kind, mode), []))
+            if expected[kind] > 0 and (matches < 10 or matches / expected[kind] < 0.1):
                 unvalidated.add(kind)
     for kind in ("accepted", "rejected"):
         for mode in other_outputs:
             expected_count = expected[kind]
-            matches = matched_by_kind[kind][mode]
+            matches = len(logprob_errors.get((kind, mode), []))
             coverage = matches / expected_count
             assert matches >= 10 and coverage >= 0.2, (
                 f"Insufficient {kind} logprob coverage at {mode}: "
@@ -529,7 +521,7 @@ def check_splice_affected_positions(
     for kind in affected:
         for mode in other_outputs:
             expected_count = expected[kind]
-            matches = matched_by_kind[kind][mode]
+            matches = len(logprob_errors.get((kind, mode), []))
             errors = logprob_errors.get((kind, mode), [])
             coverage = matches / expected_count if expected_count else 0.0
             drift = max(errors, default=0.0)
@@ -562,13 +554,7 @@ def check_splice_affected_positions(
                 "expected": expected_count,
                 "missing": expected_count - matches,
                 "coverage": coverage,
-                "status": (
-                    "not_applicable"
-                    if not expected_count
-                    else "insufficient_coverage"
-                    if matches == 0 or matches < 10 or coverage < 0.1
-                    else "checked"
-                ),
+                "status": _pairing_status(matches, expected_count),
                 "median_absolute_error": median(errors) if errors else None,
                 "p95_absolute_error": (
                     sorted(errors)[int(0.95 * (len(errors) - 1))] if errors else None
@@ -628,7 +614,6 @@ def _splice_probe_events(start):
         "native_draft": [10, 20, 30, 32],
         "draft": [10, 20, 31, 33],
         "first_difference": 2,
-        "prefix_len": 1,
     }
     return [
         {
@@ -704,7 +689,6 @@ def _splice_random_rejected_case():
                 "native_draft": [10, 20, 30, 32],
                 "draft": [10, 21, 31, 33],
                 "first_difference": 1,
-                "prefix_len": 1,
                 "accepted": accepted,
                 "verified": accepted + 1,
                 "rejected": True,
