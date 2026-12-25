@@ -82,7 +82,6 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
         STATS_K=stats_k,
         K_PO2=1 << (k - 1).bit_length(),
         PREFIX=1,
-        QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
     )
@@ -159,7 +158,6 @@ def test_splice_identical_tail_does_not_update_comparison_stats(
         STATS_K=k,
         K_PO2=4,
         PREFIX=1,
-        QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
     )
@@ -192,6 +190,7 @@ def _route_single(
     prefix=1,
     route_index=0,
     exploration_interval=0,
+    min_expected=0.0,
 ):
     if model is None:
         model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
@@ -227,8 +226,7 @@ def _route_single(
         STATS_K=stats_k,
         K_PO2=1 << (k - 1).bit_length(),
         PREFIX=prefix,
-        QUALITY_GATE=False,
-        MIN_EXPECTED=0.0,
+        MIN_EXPECTED=min_expected,
         EXPLORATION_INTERVAL=exploration_interval,
     )
     return last_use_suffix[2].item()
@@ -273,6 +271,42 @@ def test_splice_bounded_exploration_collects_both_routes():
     suffix_stats[3, :, 0] = 100
     assert _route_single(model_stats, suffix_stats)
     assert not _route_single(model_stats, suffix_stats, exploration_interval=1)
+
+
+def test_splice_min_expected_threshold_boundaries():
+    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+    model_stats[3, :, 1] = 100
+    suffix_stats[3, :, 0] = 100
+    suffix_stats[3, :, 1] = 100
+    p = torch.tensor(1 / 102, dtype=torch.float32)
+    q = torch.tensor(101 / 102, dtype=torch.float32)
+    score = (p + p * q + p * q * q).item()
+
+    assert _route_single(model_stats, suffix_stats)
+    assert _route_single(model_stats, suffix_stats, min_expected=0.0)
+    assert _route_single(model_stats, suffix_stats, min_expected=score - 1e-6)
+    assert _route_single(model_stats, suffix_stats, min_expected=score)
+    assert not _route_single(model_stats, suffix_stats, min_expected=score + 1e-6)
+    assert not _route_single(model_stats, suffix_stats, min_expected=3.0)
+    assert not _route_single(
+        model_stats,
+        suffix_stats,
+        min_expected=score - 1e-6,
+        exploration_interval=1,
+    )
+    assert _route_single(
+        model_stats,
+        suffix_stats,
+        min_expected=score + 1e-6,
+        exploration_interval=1,
+    )
+
+    suffix_stats[3, :, 1] = 0
+    assert _route_single(model_stats, suffix_stats, min_expected=3.0)
+    model_stats[3, :, 1] = 0
+    suffix_stats[3, :, 1] = 100
+    assert not _route_single(model_stats, suffix_stats, min_expected=0.0)
 
 
 def test_splice_structured_output_skips_only_masked_rows():
@@ -338,7 +372,6 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
         STATS_K=3,
         K_PO2=1,
         PREFIX=prefix,
-        QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
     )
@@ -391,7 +424,6 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
         STATS_K=3,
         K_PO2=2,
         PREFIX=1,
-        QUALITY_GATE=False,
         MIN_EXPECTED=0.0,
         EXPLORATION_INTERVAL=0,
     )
