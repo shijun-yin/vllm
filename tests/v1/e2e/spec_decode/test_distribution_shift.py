@@ -1337,7 +1337,8 @@ def test_splice_k15_random_switch_preserves_sampling_distribution(
         ),
         required_random_groups=1,
         required_rejected_after=10,
-        exploration_interval=1,
+        # Default BI async had too few later rejections for the coverage check.
+        exploration_interval=1 if batch_invariant and async_scheduling else 0,
     )
 
 
