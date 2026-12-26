@@ -19,11 +19,11 @@ Evidence archive: [raw results, logs, patch, and manifests](https://github.com/s
 
 ### Validation
 
-Validation commands and raw summaries are below. The latest kernel tests ran on commit `c8971a3aba7cc8f40bb823e531bf94ea24f615e7`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`.
+Validation commands and raw summaries are below. The final test dispatch is `18660ef660357f9c288221f4517c9e9e761e4299`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`; the production implementation is unchanged from the kernel-tested `2dc0c9f775`.
 
-The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `c8971a3aba7cc8f40bb823e531bf94ea24f615e7`. On this branch:
+The formal branch is based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6` plus the PR commits through `18660ef660357f9c288221f4517c9e9e761e4299`. On this branch:
 
-All 13 sampling scenarios pass across the final staged runs: K3, fixed/random K15, and shutdown. The fixed-prompt coverage runs use 1000 default, 1000 invariant-async, and 4000 invariant-sync requests; random BI async uses 1000 requests with explicit exploration of both routes. These changes affect tests only. The 58 kernel tests pass on `2dc0c9f775`, whose production implementation is unchanged in the final commit. MTP, standard DFlash, DFlash2 single/double request, and string-stop E2E also pass. The N/L/S matrix remains reference evidence from `80c92491a3`.
+All 13 sampling scenarios have parameter-matched staged evidence: K3, fixed/random K15, and shutdown; this was not a single invocation. The fixed-prompt coverage runs use 1000 default, 1000 invariant-async, and 4000 invariant-sync requests. Random K15 uses the default route interval 0 except for BI async, which uses explicit interval 1 because the default route had insufficient later-rejection coverage. These changes affect tests only. The 58 kernel tests pass on `2dc0c9f775`, whose production implementation is unchanged in the final commit. MTP, standard DFlash, DFlash2 single/double request, and string-stop E2E also pass. The N/L/S matrix remains reference evidence from `80c92491a3`.
 
 - Ruff 0.17.2 check and format pass for all 22 changed Python files; `git diff --cached --check` passes.
 - Ruff, markdownlint, typos, Buildkite key/tethering checks, config validation, dead-code checks, and all other applicable non-type hooks pass. The latest `uv check` reports the same 251 diagnostics on clean main and on this PR, so it introduces zero new type diagnostics. Dependency-compilation and shellcheck hooks do not match any changed file; their repositories were omitted from the temporary local runner configuration to avoid unrelated environment downloads.
@@ -73,7 +73,16 @@ All 13 sampling scenarios pass across the final staged runs: K3, fixed/random K1
 
 - Shared-corpus candidate validation: the new prompt-drafting and stale-document tie tests fail on `ca1ea7370b` (`3 failed, 1 passed`). After the document-tag fix and simplification, all 40 suffix kernel tests and all 58 hybrid/suffix tests pass on `2dc0c9f775`. Candidate starts and continuations now require the same current response document, including matched-source ownership and index-document validation.
 
-- Sampling test status: Default compares splice/native and native/native_repeat logprobs, while target-only checks are `structure_only`; unexecuted distribution checks are `distribution_unchecked`. All four random K15 configurations pass in the final staged evidence with `unvalidated_categories=[]`. Default sync/async have 30/30 and 37/37 native and target rejected-after pairs; BI sync has 47/47, and final BI async has 85/85 with zero maximum error. The random rejected-after intersection is empty in every report and is not claimed as validated. The 27 sampling CPU checks and four DFlash2 comparator CPU checks also pass. Raw logs: `p33-current-sampling-e2e.log`, `p34-sampling-coverage-completion.log`, and `p35-random-invariant-async-explore.log`.
+- Sampling test status: Default compares splice/native and native/native_repeat logprobs, while target-only checks are `structure_only`; unexecuted distribution checks are `distribution_unchecked`. Parameter-matched random K15 evidence is:
+
+  | Case | Exploration interval | Rejected-after pairs, native / target | Raw record |
+  |---|---:|---:|---|
+  | Default sync | 0 | 33 / 33 | `h20_results/p33-current-sampling-e2e.log` |
+  | Default async | 0 | 35 / 35 | `h20_results/p33-current-sampling-e2e.log` |
+  | Batch Invariant sync | 0 | 42 / 42 | `h20_results/p33-current-sampling-e2e.log` |
+  | Batch Invariant async | 1 | 85 / 85 | `h20_results/p35-random-invariant-async-explore.log` |
+
+  All four reports have `unvalidated_categories=[]`; the strict random rejected-after intersection is empty and is not claimed as validated. The 27 sampling CPU checks and four DFlash2 comparator CPU checks also pass. `p34-sampling-coverage-completion.log` records the fixed-prompt coverage completion and the failed default-route BI async attempt.
 
 - Reproducibility: `PATCH_MANIFEST.json` records the baseline/target SHA and patch SHA-256. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to a clean `fcdb8ddb8c` worktree passes `git apply --index --check`, produces exactly the target Git tree, and is independently apply/tree verified; the current sampling CPU suite has 27 passing checks. Benchmark JSON now uses validated atomic publication. Scripts default to rerunning and only reuse complete matching manifests when `RESUME=1`; `run_nls_matrix.sh` defines adjacent, order-rotated N/L/S units. Result validation now also checks actual speculative configuration, per-request counts, spec metrics, acceptance-length recomputation, expected code/run IDs, and N/L identity. All 24 reference Python 3.14.4 results at `80c92491a3` pass the strict validator and regenerate `pr-performance-nls-80c/PERFORMANCE.md` byte-identically, including unrounded pair outcomes. Original measurement tables are unchanged. G0/G3, optional-warmup, zero-draft, and invalid-argument CPU checks pass; N/L swap, disabled warmup, and wrong-code inputs fail under the strict protocol.
 
@@ -151,7 +160,7 @@ volumes, and timing.
 
 ### Expanded H20 seed coverage
 
-These are historical results from an earlier implementation, not measurements of `c8971a3aba`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
+These are historical results from an earlier implementation, not measurements of `18660ef660`. The raw H20 JSON predates code-SHA/dirty-tree provenance and still contains the retired `corpus_key_mode` field. Do not combine its win rates with the current RTX matrix or treat it as final-code performance evidence.
 
 The matrix was expanded with six additional independent seed bases. Including
 the original runs, B4 has 10 seeds and B8/B16 have 8 seeds per dataset. The

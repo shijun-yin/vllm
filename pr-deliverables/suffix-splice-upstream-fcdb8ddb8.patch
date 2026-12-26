@@ -960,7 +960,7 @@ index 8113a0b2cb..1023d57143 100644
 +        expected_drafter="DFlashSpeculator",
 +    )
 diff --git a/tests/v1/e2e/spec_decode/test_distribution_shift.py b/tests/v1/e2e/spec_decode/test_distribution_shift.py
-index 7cbe482761..45c2965da8 100644
+index 7cbe482761..7eefd271ff 100644
 --- a/tests/v1/e2e/spec_decode/test_distribution_shift.py
 +++ b/tests/v1/e2e/spec_decode/test_distribution_shift.py
 @@ -1,50 +1,60 @@
@@ -1039,7 +1039,7 @@ index 7cbe482761..45c2965da8 100644
                      structured_outputs=StructuredOutputsParams(regex=regex),
                  )
                  for i in range(num_samples)
-@@ -62,10 +72,1308 @@ def test_structured_output_preserves_sampling_distribution(
+@@ -62,10 +72,1309 @@ def test_structured_output_preserves_sampling_distribution(
              assert all(re.fullmatch(regex, text) for text in texts), (
                  "Grammar-invalid output"
              )
@@ -2308,7 +2308,8 @@ index 7cbe482761..45c2965da8 100644
 +        ),
 +        required_random_groups=1,
 +        required_rejected_after=10,
-+        exploration_interval=1,
++        # Default BI async had too few later rejections for the coverage check.
++        exploration_interval=1 if batch_invariant and async_scheduling else 0,
 +    )
 +
 +
