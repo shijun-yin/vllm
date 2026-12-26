@@ -21,6 +21,9 @@ benchmark_can_reuse() {
     local code_sha script_sha vllm_version device_name code_path
     local python_version dependency_manifest
     local target_config target_index draft_config draft_index dataset_manifest
+    local target_model draft_model
+    target_model=${TARGET_MODEL:-$ROOT/models/Qwen3-4B-FP8}
+    draft_model=${DRAFT_MODEL:-$ROOT/models/Qwen3-4B-DFlash-b16}
     code_sha=$(git -C "$ROOT/vllm-pr-main" rev-parse HEAD)
     script_sha=$(sha256sum "$ROOT/h20_validation/benchmark_splice.py" | cut -d' ' -f1)
     vllm_version=$("$PY" -c 'import vllm; print(vllm.__version__)')
@@ -28,10 +31,10 @@ benchmark_can_reuse() {
     dependency_manifest=$("$PY" -c 'import hashlib,json; from importlib.metadata import distributions; manifest=json.dumps({d.metadata["Name"].lower():d.version for d in distributions()},sort_keys=True); print(hashlib.sha256(manifest.encode()).hexdigest())')
     code_path=$("$PY" -c 'import vllm; print(vllm.__file__)')
     device_name=$(nvidia-smi --query-gpu=name --format=csv,noheader | cut -d, -f1)
-    target_config=$(benchmark_file_hash "$ROOT/models/Qwen3-4B-FP8/config.json")
-    target_index=$(benchmark_file_hash "$ROOT/models/Qwen3-4B-FP8/model.safetensors.index.json")
-    draft_config=$(benchmark_file_hash "$ROOT/models/Qwen3-4B-DFlash-b16/config.json")
-    draft_index=$(benchmark_file_hash "$ROOT/models/Qwen3-4B-DFlash-b16/model.safetensors.index.json")
+    target_config=$(benchmark_file_hash "$target_model/config.json")
+    target_index=$(benchmark_file_hash "$target_model/model.safetensors.index.json")
+    draft_config=$(benchmark_file_hash "$draft_model/config.json")
+    draft_index=$(benchmark_file_hash "$draft_model/model.safetensors.index.json")
     dataset_manifest=$("$PY" -c 'import hashlib,json,sys; print(hashlib.sha256(json.dumps({name: hashlib.sha256(open(path,"rb").read()).hexdigest() for name,path in zip(sys.argv[1::2],sys.argv[2::2])},sort_keys=True).encode()).hexdigest())' \
         blazedit "$ROOT/data/blazedit_5k/data/train-00000-of-00001-cd50d93ebdf7cd84.parquet" \
         speed_coding "$ROOT/data/speed_bench/qualitative/test-00000-of-00001.parquet" \
@@ -56,8 +59,8 @@ benchmark_can_reuse() {
         --expected "dataset_manifest_sha256=$dataset_manifest" \
         --expected "family=dflash" \
         --expected "mode=$mode" \
-        --expected "model=$ROOT/models/Qwen3-4B-FP8" \
-        --expected "draft_model=$ROOT/models/Qwen3-4B-DFlash-b16" \
+        --expected "model=$target_model" \
+        --expected "draft_model=$draft_model" \
         --expected "target_revision=null" \
         --expected "draft_revision=null" \
         --expected "temperature=0.8" \

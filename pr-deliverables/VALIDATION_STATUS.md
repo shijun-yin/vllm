@@ -25,7 +25,7 @@
 
 ## Remaining human work
 
-No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. H20 and the `80c92491a3` N/L/S matrix remain historical/reference evidence and are labeled accordingly. A final H20 run is planned at `18660ef660`; see `H20_FINAL_VALIDATION_PLAN.md`. No current-H20 result is claimed before it completes.
+No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. H20 and the `80c92491a3` N/L/S matrix remain historical/reference evidence and are labeled accordingly. A final H20 run is planned at `18660ef660`; see `H20_FINAL_VALIDATION_PLAN.md`. Qwen completes first; Muse resumes its previously incomplete download in parallel and starts testing only after Qwen and full-weight verification complete. No current-H20 result is claimed before that run completes.
 
 ## Evidence
 

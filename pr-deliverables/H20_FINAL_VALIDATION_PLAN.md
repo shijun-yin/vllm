@@ -2,7 +2,7 @@
 
 ## Scope
 
-Run once on the final code `18660ef660357f9c288221f4517c9e9e761e4299`; do not change production code during the run. Existing H20 results remain historical until this plan completes.
+Run once on the final code `18660ef660357f9c288221f4517c9e9e761e4299`; do not change production code during the run. Existing H20 results remain historical until this plan completes. Qwen correctness, sampling, and performance have priority. Muse downloads may proceed concurrently on the network, but Muse must not occupy the GPU or start its tests until all Qwen results are complete.
 
 The run has three independent parts:
 
@@ -14,8 +14,10 @@ Do not claim performance improvement from code simplification before the new mat
 
 ## Fixed inputs
 
-- Target: `Qwen/Qwen3-4B-FP8`; draft: `z-lab/Qwen3-4B-DFlash-b16`.
-- K=15, greedy drafts, standard rejection sampling.
+- Primary target: `Qwen/Qwen3-4B-FP8`; primary draft: `z-lab/Qwen3-4B-DFlash-b16`.
+- Second independent target: `meta-models/Muse-Glimmer-1.5-30B`; matching DFlash2 draft: `meta-models/Muse-Glimmer-1.5-30B-assistant`, confirmed K=16 in the earlier experiment. Run Muse only after the primary Qwen validation, with separate output directories and manifests.
+- The previous Muse target download stopped at approximately 19 GB and was never validated. Existing files are partial-resume inputs only. Verify complete configs, indexes, and shards before the smoke; do not run from an incomplete download.
+- Both use K=15 runtime proposals (block size 16), greedy drafts, and standard rejection sampling.
 - Prefix 1, minimum match 4, maximum depth 24, corpus 65536 tokens.
 - Sampling: 1000 requests per engine, seeds 0–999, temperature 0.8, top_k=-1, max output 48 for random K15, logprobs=3.
 - Random route intervals: default sync/async and BI sync use 0; only BI async uses 1.
@@ -67,6 +69,26 @@ The current patch SHA-256 is `1f4b241ed430517d2fed881a33903596ab55d25211f06c4059
 
 Copy the current collection scripts from the result branch rather than reusing older local experiment scripts. Required files are `run_nls_matrix.sh`, `benchmark_manifest.sh`, `h20_validation/benchmark_splice.py`, `h20_validation/validate_benchmark_result.py`, and `summarize_nls_same_round.py`.
 
+## Start Muse downloads without blocking Qwen
+
+After the preflight and code preparation, start only the network download in the background. Reuse the existing downloader and preserve partial files; do not wait for it before starting Qwen.
+
+```bash
+HF_BIN=${HF_BIN:-$ROOT/.hf-venv/bin/hf}
+test -x "$HF_BIN"
+export HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1
+mkdir -p "$ROOT/results"
+(
+  "$HF_BIN" download meta-models/Muse-Glimmer-1.5-30B-assistant \
+    --local-dir "$ROOT/models/Muse-Glimmer-1.5-30B-assistant" --max-workers 8 &&
+  "$HF_BIN" download meta-models/Muse-Glimmer-1.5-30B \
+    --local-dir "$ROOT/models/Muse-Glimmer-1.5-30B" --max-workers 8
+) > "$ROOT/results/muse-download-18660.log" 2>&1 &
+MUSE_DOWNLOAD_PID=$!
+```
+
+This process must remain network-only. Do not start a second downloader for the same files. The previous target download was incomplete, so a downloader exit code alone is not sufficient: before the Muse smoke, verify that the configs, safetensors index, and every referenced shard exist and are nonempty.
+
 ## Execution order
 
 ### 1. Static and kernel checks
@@ -112,15 +134,60 @@ NLS_DEVICE_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader)" \
 
 Require 24 complete JSON files and 216 waves. Validate exact code SHA, clean tree, run ID, device, warmup, model/configuration manifests, wave order, output counts, draft counters, and recomputed throughput. Do not reuse old results unless `RESUME=1` accepts the entire matching unit.
 
+### 4. Muse second-model validation
+
+After all Qwen correctness, sampling, and performance results are complete, wait for the already-running download without shortening any Qwen measurement:
+
+```bash
+if ! wait "$MUSE_DOWNLOAD_PID"; then
+  echo "Muse download failed; see $ROOT/results/muse-download-18660.log"
+  exit 1
+fi
+```
+
+Then verify the complete Muse weights and run a small real-model smoke before its own matrix. If the download failed or the files are incomplete, mark Muse incomplete and do not start its smoke or matrix.
+
+```bash
+MUSE_TARGET=$ROOT/models/Muse-Glimmer-1.5-30B
+MUSE_DRAFT=$ROOT/models/Muse-Glimmer-1.5-30B-assistant
+MUSE_OUT=$ROOT/results/pr-performance-h20-muse-18660
+"$PY" "$ROOT/h20_validation/benchmark_splice.py" \
+  --family dflash --mode splice \
+  --target-model "$MUSE_TARGET" --draft-model "$MUSE_DRAFT" \
+  --datasets blazedit --num-prompts 2 --max-tokens 32 --hot-rounds 0 \
+  --batch-size 1 --warmup-wave --num-speculative-tokens 15 \
+  --prefix-len 1 --corpus-tokens 65536 \
+  --output "$MUSE_OUT/muse-smoke.json"
+```
+
+If the smoke passes, run the full second matrix without changing the Qwen artifacts:
+
+```bash
+OUT=$MUSE_OUT
+RUN_ID=nls-h20-muse-18660
+TARGET_MODEL=$MUSE_TARGET
+DRAFT_MODEL=$MUSE_DRAFT
+export OUT RUN_ID TARGET_MODEL DRAFT_MODEL
+RESUME=0 PY="$PERF_PY" bash "$ROOT/run_nls_matrix.sh"
+NLS_ROOT="$MUSE_OUT" \
+NLS_CODE_SHA=18660ef660357f9c288221f4517c9e9e761e4299 \
+NLS_RUN_ID=nls-h20-muse-18660 \
+NLS_DEVICE_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader)" \
+"$PERF_PY" "$ROOT/summarize_nls_same_round.py" > "$MUSE_OUT/PERFORMANCE.md"
+unset OUT RUN_ID TARGET_MODEL DRAFT_MODEL
+```
+
+Apply the same 24-file/216-wave and manifest checks. If Muse is unavailable, unsupported, or incomplete, return its logs and mark the second model incomplete; never substitute an earlier download or the Qwen results.
+
 ## Result return and publication
 
-Copy all JSON, logs, and the generated report to local `pr-deliverables/pr-performance-h20-18660/`. Also return the consolidated correctness/sampling logs and an execution manifest containing commands, commit, dependency hashes, timestamps, and exit codes.
+Copy the primary JSON, logs, and generated report to local `pr-deliverables/pr-performance-h20-18660/`, and the second model's artifacts to `pr-deliverables/pr-performance-h20-muse-18660/`. Also return `muse-download-18660.log`, the consolidated correctness/sampling logs, and an execution manifest containing commands, commit, dependency hashes, timestamps, and exit codes.
 
 Before publication:
 
 - Re-run the validator locally against all 24 JSON files.
 - Confirm `PERFORMANCE.md` regenerates byte-identically with the same environment fields.
-- Add a separate current-H20 table to `PR_DRAFT.md`; do not overwrite historical H20 or RTX reference tables.
+- Add separate current-H20 tables for Qwen and Muse to `PR_DRAFT.md`; do not overwrite historical H20 or RTX reference tables.
 - Keep the existing hot pair definitions: S/L 22/24 and S/N 23/24 apply only to the RTX `80c92491a3` matrix, not to the new H20 run until recomputed.
 - If the run is incomplete, return all completed artifacts and mark the H20 section incomplete rather than filling gaps from history.
 

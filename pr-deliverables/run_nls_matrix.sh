@@ -7,6 +7,8 @@ OUT=${OUT:-$ROOT/results/pr-performance-nls-80c}
 RESUME=${RESUME:-0}
 RUN_ID=${RUN_ID:-run-$(date +%Y%m%dT%H%M%S)-$$}
 export BENCH_RUN_ID="$RUN_ID"
+export TARGET_MODEL=${TARGET_MODEL:-$ROOT/models/Qwen3-4B-FP8}
+export DRAFT_MODEL=${DRAFT_MODEL:-$ROOT/models/Qwen3-4B-DFlash-b16}
 source "$(dirname "$0")/benchmark_manifest.sh"
 mkdir -p "$OUT"
 
@@ -26,6 +28,8 @@ run_one() {
     "$PY" "$ROOT/h20_validation/benchmark_splice.py" \
         --family dflash \
         --mode "$mode" \
+        --target-model "$TARGET_MODEL" \
+        --draft-model "$DRAFT_MODEL" \
         --datasets blazedit,speed_coding,speed_rag \
         --num-prompts 16 \
         --prompt-offset 0 \
