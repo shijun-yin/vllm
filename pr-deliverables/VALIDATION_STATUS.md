@@ -25,10 +25,11 @@
 
 ## Remaining human work
 
-No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. H20 and the `80c92491a3` N/L/S matrix remain historical/reference evidence and are labeled accordingly.
+No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. H20 and the `80c92491a3` N/L/S matrix remain historical/reference evidence and are labeled accordingly. A final H20 run is planned at `18660ef660`; see `H20_FINAL_VALIDATION_PLAN.md`. No current-H20 result is claimed before it completes.
 
 ## Evidence
 
+- `H20_FINAL_VALIDATION_PLAN.md`
 - `h20_results/p27-a-fix-before.log`
 - `h20_results/p27-sampling-cpu-checks.log`
 - `h20_results/p27-dflash2-cpu-checks.log`

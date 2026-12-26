@@ -15,7 +15,7 @@ Native DFlash drafting does not reuse repeated suffixes from the current request
 Evidence archive: [raw results, logs, patch, and manifests](https://github.com/shijun-yin/vllm/tree/pr/suffix-splice-results/pr-deliverables).
 
 - On RTX 5070 Ti with Python 3.14.4 at `80c92491a3`, B4 four-seed mean full-splice throughput improves by 27.77% on Blazedit, 3.94% on Coding, and 7.81% on RAG. All 24 adjacent N/L/S runs completed with matching manifests, and every measured batch/dataset has positive mean hot-throughput gain; full per-seed results are reported below. The earlier `7702b96c4f` matrix remains an engineering reference.
-- Historical H20 runs completed all 16 corresponding configurations on an earlier implementation. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads. These files predate code-SHA provenance and are not validation of the current commit.
+- Historical H20 runs completed all 16 corresponding configurations on an earlier implementation. Blazedit and RAG have positive mean gains at every measured batch size; Coding varies by batch and seed, including a -1.83% B4 mean, so improvement is not uniform across workloads. These files predate code-SHA provenance and are not validation of the current commit. A final H20 run will use `18660ef660` with the fixed correctness, sampling, and N/L/S protocol in `H20_FINAL_VALIDATION_PLAN.md`; no current-H20 result is claimed before that run completes.
 
 ### Validation
 

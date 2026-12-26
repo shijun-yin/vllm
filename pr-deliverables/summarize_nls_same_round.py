@@ -9,6 +9,9 @@ EXPECTED_CODE_SHA = os.environ.get(
     "NLS_CODE_SHA", "80c92491a3cfc121f45af43e19f69969248a1fa2"
 )
 EXPECTED_RUN_ID = os.environ.get("NLS_RUN_ID", "nls-py314-80c")
+EXPECTED_DEVICE_NAME = os.environ.get(
+    "NLS_DEVICE_NAME", "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
+)
 ROOT = Path(
     os.environ.get("NLS_ROOT", "/root/qwen35-9b-deploy/results/pr-performance-nls-80c")
 )
@@ -40,7 +43,7 @@ def load(batch, seed, mode):
     assert payload["num_speculative_tokens"] == 15
     assert payload["hot_rounds"] == 2
     assert payload["warmup_wave"] is True
-    assert payload["device_name"] == "NVIDIA GeForce RTX 5070 Ti Laptop GPU"
+    assert payload["device_name"] == EXPECTED_DEVICE_NAME
     return payload
 
 

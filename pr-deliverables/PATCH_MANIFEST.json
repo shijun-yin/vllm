@@ -17,6 +17,7 @@
     "cpu_checks": "27 sampling checks and four DFlash2 comparator checks passed",
     "performance_reference": "24 N/L/S results at 80c92491a3; hot S/L 22/24, hot S/N 23/24, all nine S/N means positive; no simplification performance claim",
     "generic_protocol_validation": "G0/G3, optional-warmup, zero-draft, and pre-model argument checks passed; strict N/L/S validation remains enforced",
+    "h20_final_validation": "Planned at 18660ef660; see H20_FINAL_VALIDATION_PLAN.md. Historical H20 results are not current-code evidence",
     "submission_status": "Ready for human review; not submitted"
   }
 }
