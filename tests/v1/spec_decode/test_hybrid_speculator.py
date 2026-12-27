@@ -17,6 +17,104 @@ if not current_platform.is_cuda_alike():
 DEVICE = torch.device("cuda")
 
 
+def _publish(
+    model_stats,
+    suffix_stats,
+    *,
+    model=None,
+    suffix=None,
+    prefix=1,
+    route_index=0,
+    exploration_interval=0,
+    min_expected=0.0,
+    k=None,
+    stats_k=None,
+    num_valid=None,
+    match_len=4,
+    structured=False,
+    num_sampled=1,
+    last_state=None,
+):
+    if model is None:
+        model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
+    if suffix is None:
+        suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
+    k = model.shape[1] if k is None else k
+    stats_k = model_stats.shape[1] if stats_k is None else stats_k
+    if num_valid is None:
+        num_valid = k - prefix
+    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
+    if last_state is None:
+        last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
+        last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
+        last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
+    else:
+        last_use_suffix, last_buckets, last_valid = last_state
+    _hybrid_route_publish_kernel[(1,)](
+        torch.full((1,), num_valid, dtype=torch.int32, device=DEVICE),
+        torch.tensor([match_len], dtype=torch.int32, device=DEVICE),
+        torch.zeros(1, dtype=torch.int32, device=DEVICE),
+        model,
+        model.stride(0),
+        suffix,
+        suffix.stride(0),
+        model_stats,
+        suffix_stats,
+        torch.full((1,), structured, dtype=torch.bool, device=DEVICE),
+        torch.tensor([2], dtype=torch.int64, device=DEVICE),
+        torch.full((1,), num_sampled, dtype=torch.int32, device=DEVICE),
+        route_index,
+        output,
+        output.stride(0),
+        last_use_suffix,
+        last_buckets,
+        last_valid,
+        MIN_MATCH=4,
+        K=k,
+        STATS_K=stats_k,
+        K_PO2=1 << (k - 1).bit_length(),
+        PREFIX=prefix,
+        MIN_EXPECTED=min_expected,
+        EXPLORATION_INTERVAL=exploration_interval,
+    )
+    return output, last_use_suffix, last_buckets, last_valid
+
+
+def _observe(
+    model_stats,
+    suffix_stats,
+    last_use_suffix,
+    last_buckets,
+    last_valid,
+    *,
+    k,
+    prefix=1,
+    slots=(2,),
+    structured=False,
+    num_sampled=2,
+    num_rejected=1,
+):
+    count = len(slots)
+    _hybrid_observe_kernel[(count,)](
+        torch.tensor(slots, dtype=torch.int64, device=DEVICE),
+        (
+            torch.tensor(structured, dtype=torch.bool, device=DEVICE)
+            if isinstance(structured, list)
+            else torch.full((count,), structured, dtype=torch.bool, device=DEVICE)
+        ),
+        torch.full((count,), num_sampled, dtype=torch.int32, device=DEVICE),
+        torch.full((count,), num_rejected, dtype=torch.int32, device=DEVICE),
+        model_stats,
+        suffix_stats,
+        last_use_suffix,
+        last_buckets,
+        last_valid,
+        K=k,
+        K_PO2=1 << (k - 1).bit_length(),
+        PREFIX=prefix,
+    )
+
+
 def test_splice_route_maturity_prefix_and_identical_tail():
     model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
     suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
@@ -51,58 +149,29 @@ def test_splice_route_maturity_prefix_and_identical_tail():
 def test_splice_publish_and_observe_last_slot(k, stats_k):
     model = torch.arange(k, dtype=torch.int64, device=DEVICE).unsqueeze(0) + 100
     suffix = torch.arange(k - 1, dtype=torch.int64, device=DEVICE).unsqueeze(0) + 1000
-    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
-    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
-    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
-    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
     model_stats = torch.zeros((18, stats_k, 2), dtype=torch.int64, device=DEVICE)
     suffix_stats = torch.zeros((18, stats_k, 2), dtype=torch.int64, device=DEVICE)
-    _hybrid_route_publish_kernel[(1,)](
-        torch.full((1,), k - 1, dtype=torch.int32, device=DEVICE),
-        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-        model,
-        model.stride(0),
-        suffix,
-        suffix.stride(0),
+    output, last_use_suffix, last_buckets, last_valid = _publish(
         model_stats,
         suffix_stats,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        idx_mapping,
-        torch.ones(1, dtype=torch.int32, device=DEVICE),
-        0,
-        output,
-        output.stride(0),
-        last_use_suffix,
-        last_buckets,
-        last_valid,
-        MIN_MATCH=4,
-        K=k,
-        STATS_K=stats_k,
-        K_PO2=1 << (k - 1).bit_length(),
-        PREFIX=1,
-        MIN_EXPECTED=0.0,
-        EXPLORATION_INTERVAL=0,
+        model=model,
+        suffix=suffix,
+        k=k,
+        stats_k=stats_k,
+        num_valid=k - 1,
     )
     assert output[0, 0].item() == 100
     assert output[0, 1:].cpu().tolist() == suffix[0].cpu().tolist()
     assert last_use_suffix[2].item()
     assert last_valid[2].item() == k
 
-    _hybrid_observe_kernel[(1,)](
-        idx_mapping,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        torch.tensor([2], dtype=torch.int32, device=DEVICE),
-        torch.tensor([1], dtype=torch.int32, device=DEVICE),
+    _observe(
         model_stats,
         suffix_stats,
         last_use_suffix,
         last_buckets,
         last_valid,
-        K=stats_k,
-        K_PO2=1 << (stats_k - 1).bit_length(),
-        PREFIX=1,
+        k=stats_k,
     )
     assert model_stats[3, 0].cpu().tolist() == [1, 1]
     assert model_stats[:3].sum().item() == 0
@@ -118,65 +187,31 @@ def test_splice_publish_and_observe_last_slot(k, stats_k):
 def test_splice_identical_tail_does_not_update_comparison_stats(
     num_sampled, num_rejected
 ):
-    k = 3
     model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
     suffix = model[:, 1:].clone()
-    model_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
-    suffix_stats = torch.zeros((18, k, 2), dtype=torch.int64, device=DEVICE)
+    model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
+    suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
     model_stats[3, :, 0] = 1
     model_stats[3, :, 1] = 10
     suffix_stats[3, :, 0] = 4
     suffix_stats[3, :, 1] = 10
     model_before = model_stats.clone()
     suffix_before = suffix_stats.clone()
-    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
-    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
-    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
-    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
-    _hybrid_route_publish_kernel[(1,)](
-        torch.full((1,), k - 1, dtype=torch.int32, device=DEVICE),
-        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-        model,
-        model.stride(0),
-        suffix,
-        suffix.stride(0),
-        model_stats,
-        suffix_stats,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        idx_mapping,
-        torch.ones(1, dtype=torch.int32, device=DEVICE),
-        0,
-        output,
-        output.stride(0),
-        last_use_suffix,
-        last_buckets,
-        last_valid,
-        MIN_MATCH=4,
-        K=k,
-        STATS_K=k,
-        K_PO2=4,
-        PREFIX=1,
-        MIN_EXPECTED=0.0,
-        EXPLORATION_INTERVAL=0,
+    _, last_use_suffix, last_buckets, last_valid = _publish(
+        model_stats, suffix_stats, model=model, suffix=suffix, num_valid=2
     )
     assert not last_use_suffix[2].item()
     assert last_buckets[2].item() == -1
 
-    _hybrid_observe_kernel[(1,)](
-        idx_mapping,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        torch.tensor([num_sampled], dtype=torch.int32, device=DEVICE),
-        torch.tensor([num_rejected], dtype=torch.int32, device=DEVICE),
+    _observe(
         model_stats,
         suffix_stats,
         last_use_suffix,
         last_buckets,
         last_valid,
-        K=k,
-        K_PO2=4,
-        PREFIX=1,
+        k=3,
+        num_sampled=num_sampled,
+        num_rejected=num_rejected,
     )
     assert torch.equal(model_stats, model_before)
     assert torch.equal(suffix_stats, suffix_before)
@@ -192,42 +227,15 @@ def _route_single(
     exploration_interval=0,
     min_expected=0.0,
 ):
-    if model is None:
-        model = torch.tensor([[100, 101, 102]], dtype=torch.int64, device=DEVICE)
-    if suffix is None:
-        suffix = torch.tensor([[1000, 1001]], dtype=torch.int64, device=DEVICE)
-    k = model.shape[1]
-    stats_k = model_stats.shape[1]
-    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-    last_use_suffix = torch.zeros(3, dtype=torch.bool, device=DEVICE)
-    last_buckets = torch.full((3,), -1, dtype=torch.int32, device=DEVICE)
-    last_valid = torch.zeros(3, dtype=torch.int32, device=DEVICE)
-    _hybrid_route_publish_kernel[(1,)](
-        torch.tensor([k - prefix], dtype=torch.int32, device=DEVICE),
-        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-        model,
-        model.stride(0),
-        suffix,
-        suffix.stride(0),
+    _, last_use_suffix, _, _ = _publish(
         model_stats,
         suffix_stats,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        torch.tensor([2], dtype=torch.int64, device=DEVICE),
-        torch.ones(1, dtype=torch.int32, device=DEVICE),
-        route_index,
-        output,
-        output.stride(0),
-        last_use_suffix,
-        last_buckets,
-        last_valid,
-        MIN_MATCH=4,
-        K=k,
-        STATS_K=stats_k,
-        K_PO2=1 << (k - 1).bit_length(),
-        PREFIX=prefix,
-        MIN_EXPECTED=min_expected,
-        EXPLORATION_INTERVAL=exploration_interval,
+        model=model,
+        suffix=suffix,
+        prefix=prefix,
+        route_index=route_index,
+        exploration_interval=exploration_interval,
+        min_expected=min_expected,
     )
     return last_use_suffix[2].item()
 
@@ -315,19 +323,15 @@ def test_splice_structured_output_skips_only_masked_rows():
     last_use_suffix = torch.zeros(2, dtype=torch.bool, device=DEVICE)
     last_buckets = torch.full((2,), 3, dtype=torch.int32, device=DEVICE)
     last_valid = torch.full((2,), 2, dtype=torch.int32, device=DEVICE)
-    _hybrid_observe_kernel[(2,)](
-        torch.tensor([0, 1], dtype=torch.int64, device=DEVICE),
-        torch.tensor([False, True], dtype=torch.bool, device=DEVICE),
-        torch.tensor([2, 2], dtype=torch.int32, device=DEVICE),
-        torch.tensor([1, 1], dtype=torch.int32, device=DEVICE),
+    _observe(
         model_stats,
         suffix_stats,
         last_use_suffix,
         last_buckets,
         last_valid,
-        K=3,
-        K_PO2=4,
-        PREFIX=1,
+        k=3,
+        slots=(0, 1),
+        structured=[False, True],
     )
 
     assert model_stats[3, 0].cpu().tolist() == [1, 1]
@@ -339,97 +343,44 @@ def test_splice_structured_output_skips_only_masked_rows():
 
 @pytest.mark.parametrize(("k", "prefix"), [(1, 1), (1, 2)])
 def test_splice_small_k_clears_stale_candidate(k, prefix):
-    idx_mapping = torch.tensor([2], dtype=torch.int64, device=DEVICE)
-    last_use_suffix = torch.full((3,), True, dtype=torch.bool, device=DEVICE)
-    last_buckets = torch.full((3,), 3, dtype=torch.int32, device=DEVICE)
-    last_valid = torch.full((3,), k, dtype=torch.int32, device=DEVICE)
-    model = torch.tensor([[100]], dtype=torch.int64, device=DEVICE)
-    suffix = torch.tensor([[1000]], dtype=torch.int64, device=DEVICE)
+    state = (
+        torch.full((3,), True, dtype=torch.bool, device=DEVICE),
+        torch.full((3,), 3, dtype=torch.int32, device=DEVICE),
+        torch.full((3,), k, dtype=torch.int32, device=DEVICE),
+    )
     model_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
     suffix_stats = torch.zeros((18, 3, 2), dtype=torch.int64, device=DEVICE)
-    output = torch.zeros((1, k), dtype=torch.int64, device=DEVICE)
-    _hybrid_route_publish_kernel[(1,)](
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-        model,
-        model.stride(0),
-        suffix,
-        suffix.stride(0),
+    output, *state = _publish(
         model_stats,
         suffix_stats,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        idx_mapping,
-        torch.ones(1, dtype=torch.int32, device=DEVICE),
-        0,
-        output,
-        output.stride(0),
-        last_use_suffix,
-        last_buckets,
-        last_valid,
-        MIN_MATCH=4,
-        K=k,
-        STATS_K=3,
-        K_PO2=1,
-        PREFIX=prefix,
-        MIN_EXPECTED=0.0,
-        EXPLORATION_INTERVAL=0,
+        model=torch.tensor([[100]], dtype=torch.int64, device=DEVICE),
+        suffix=torch.tensor([[1000]], dtype=torch.int64, device=DEVICE),
+        k=k,
+        prefix=prefix,
+        num_valid=0,
+        last_state=state,
     )
 
     assert output.item() == 100
-    assert not last_use_suffix[2].item()
-    assert last_buckets[2].item() == -1
-    _hybrid_observe_kernel[(1,)](
-        idx_mapping,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        torch.tensor([2], dtype=torch.int32, device=DEVICE),
-        torch.tensor([1], dtype=torch.int32, device=DEVICE),
-        model_stats,
-        suffix_stats,
-        last_use_suffix,
-        last_buckets,
-        last_valid,
-        K=3,
-        K_PO2=4,
-        PREFIX=prefix,
-    )
+    assert not state[0][2].item()
+    assert state[1][2].item() == -1
+    _observe(model_stats, suffix_stats, *state, k=3, prefix=prefix)
     assert model_stats.sum().item() == 0
     assert suffix_stats.sum().item() == 0
-    assert last_valid[2].item() == 0
+    assert state[2][2].item() == 0
 
-    model = torch.tensor([[100, 101]], dtype=torch.int64, device=DEVICE)
-    suffix = torch.tensor([[1000]], dtype=torch.int64, device=DEVICE)
-    output = torch.zeros((1, 2), dtype=torch.int64, device=DEVICE)
-    _hybrid_route_publish_kernel[(1,)](
-        torch.ones(1, dtype=torch.int32, device=DEVICE),
-        torch.tensor([4], dtype=torch.int32, device=DEVICE),
-        torch.zeros(1, dtype=torch.int32, device=DEVICE),
-        model,
-        model.stride(0),
-        suffix,
-        suffix.stride(0),
+    output, *state = _publish(
         model_stats,
         suffix_stats,
-        torch.zeros(1, dtype=torch.bool, device=DEVICE),
-        idx_mapping,
-        torch.ones(1, dtype=torch.int32, device=DEVICE),
-        0,
-        output,
-        output.stride(0),
-        last_use_suffix,
-        last_buckets,
-        last_valid,
-        MIN_MATCH=4,
-        K=2,
-        STATS_K=3,
-        K_PO2=2,
-        PREFIX=1,
-        MIN_EXPECTED=0.0,
-        EXPLORATION_INTERVAL=0,
+        model=torch.tensor([[100, 101]], dtype=torch.int64, device=DEVICE),
+        suffix=torch.tensor([[1000]], dtype=torch.int64, device=DEVICE),
+        k=2,
+        num_valid=1,
+        last_state=state,
     )
     assert output[0].cpu().tolist() == [100, 1000]
-    assert last_use_suffix[2].item()
-    assert last_buckets[2].item() == 3
+    assert state[0][2].item()
+    assert state[1][2].item() == 3
 
 
 def run_suffix_query(
