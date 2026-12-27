@@ -362,6 +362,9 @@ steps:
     - vllm/sampling_params.py
     - vllm/v1/metrics/spec_decode.py
     - vllm/config/speculative.py
+    - vllm/config/vllm.py
+    - vllm/v1/worker/gpu/model_runner.py
+    - vllm/v1/spec_decode/
     - vllm/v1/worker/gpu/sample/
     - vllm/v1/worker/gpu/spec_decode/
     - tests/v1/e2e/spec_decode/
@@ -381,6 +384,9 @@ steps:
       - vllm/sampling_params.py
       - vllm/v1/metrics/spec_decode.py
       - vllm/config/speculative.py
+      - vllm/config/vllm.py
+      - vllm/v1/worker/gpu/model_runner.py
+      - vllm/v1/spec_decode/
       - vllm/v1/worker/gpu/sample/
       - vllm/v1/worker/gpu/spec_decode/
       - vllm/model_executor/model_loader/

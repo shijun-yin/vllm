@@ -1648,6 +1648,10 @@ class VllmConfig:
             probabilistic_drafts = (
                 speculative_config.draft_sample_method == "probabilistic"
             )
+            if speculative_config.suffix_hybrid_mode != "off":
+                raise ValueError(
+                    "Suffix splice decoding does not support watermarking."
+                )
             if speculative_config.rejection_sample_method != "standard":
                 raise ValueError(
                     "Speculative decoding with watermarking requires "
