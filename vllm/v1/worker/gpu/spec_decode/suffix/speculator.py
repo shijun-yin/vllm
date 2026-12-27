@@ -121,7 +121,7 @@ def _suffix_local_scan_kernel(
         return
 
     pos = blk * BLOCK + tl.arange(0, BLOCK).to(tl.int64)
-    active = (pos >= 1) & (pos < seq_len) & (num_sampled > 0)
+    active = (pos >= 1) & (pos < seq_len)
     if REQUIRE_FULL:
         active = active & (pos + K <= seq_len)
     match_len = tl.zeros([BLOCK], dtype=tl.int64)
@@ -154,7 +154,7 @@ def _suffix_local_scan_kernel(
 
 
 @triton.jit
-def _corpus_draft_impl(
+def _corpus_draft(
     row,
     seq_len,
     batch_idx,
@@ -174,7 +174,6 @@ def _corpus_draft_impl(
     DEPTH_PO2: tl.constexpr,
     K: tl.constexpr,
     K_PO2: tl.constexpr,
-    KEY_MODE: tl.constexpr,
 ):
     """(match_len, draft, num_tokens) from the corpus for one request.
 
@@ -186,7 +185,7 @@ def _corpus_draft_impl(
     (prefix-consistent; ties go to the newest candidate), and the chain with
     the highest sum of per-token probabilities wins (ties: longer L).
     """
-    C: tl.constexpr = 2 * SLOTS if KEY_MODE == 0 else SLOTS
+    C: tl.constexpr = 2 * SLOTS
     c_iota = tl.arange(0, C).to(tl.int64)
     d_iota = tl.arange(0, DEPTH_PO2).to(tl.int64)
     k_iota = tl.arange(0, K_PO2).to(tl.int64)
@@ -220,12 +219,12 @@ def _corpus_draft_impl(
         if d == 1:
             bucket2 = _bucket(hv, NUM_BUCKETS)
     bucket4 = _bucket(hv, NUM_BUCKETS)
-    is4 = (KEY_MODE == 1) | ((KEY_MODE == 0) & (c_iota < SLOTS))
+    is4 = c_iota < SLOTS
     key_len = tl.where(is4, 4, 2)
     slot = tl.where(
         is4,
         bucket4 * SLOTS + c_iota,
-        (NUM_BUCKETS + bucket2) * SLOTS + (c_iota % SLOTS),
+        (NUM_BUCKETS + bucket2) * SLOTS + c_iota - SLOTS,
     )
     vals = tl.load(table_ptr + slot)
     cpos = vals & 0xFFFFFFFF
@@ -337,123 +336,6 @@ def _corpus_draft_impl(
     return best_len, best_chain, best_n
 
 
-@triton.jit
-def _corpus_draft(
-    row,
-    seq_len,
-    batch_idx,
-    table_ptr,
-    corpus_ptr,
-    corpus_doc_tags_ptr,
-    corpus_len,
-    query_prefix_ptr,
-    query_prefix_stride,
-    QUERY_PREFIX: tl.constexpr,
-    REQUIRE_FULL: tl.constexpr,
-    MIN_MATCH: tl.constexpr,
-    HASH_MUL: tl.constexpr,
-    NUM_BUCKETS: tl.constexpr,
-    SLOTS: tl.constexpr,
-    MAX_DEPTH: tl.constexpr,
-    DEPTH_PO2: tl.constexpr,
-    K: tl.constexpr,
-    K_PO2: tl.constexpr,
-    KEY_MODE: tl.constexpr,
-):
-    if KEY_MODE == 0:
-        return _corpus_draft_impl(
-            row,
-            seq_len,
-            batch_idx,
-            table_ptr,
-            corpus_ptr,
-            corpus_doc_tags_ptr,
-            corpus_len,
-            query_prefix_ptr,
-            query_prefix_stride,
-            QUERY_PREFIX,
-            REQUIRE_FULL,
-            MIN_MATCH,
-            HASH_MUL,
-            NUM_BUCKETS,
-            SLOTS,
-            MAX_DEPTH,
-            DEPTH_PO2,
-            K,
-            K_PO2,
-            0,
-        )
-    if KEY_MODE == 2:
-        result = _corpus_draft_impl(
-            row,
-            seq_len,
-            batch_idx,
-            table_ptr,
-            corpus_ptr,
-            corpus_doc_tags_ptr,
-            corpus_len,
-            query_prefix_ptr,
-            query_prefix_stride,
-            QUERY_PREFIX,
-            REQUIRE_FULL,
-            MIN_MATCH,
-            HASH_MUL,
-            NUM_BUCKETS,
-            SLOTS,
-            MAX_DEPTH,
-            DEPTH_PO2,
-            K,
-            K_PO2,
-            1,
-        )
-        if result[0] > 0:
-            return result
-        return _corpus_draft_impl(
-            row,
-            seq_len,
-            batch_idx,
-            table_ptr,
-            corpus_ptr,
-            corpus_doc_tags_ptr,
-            corpus_len,
-            query_prefix_ptr,
-            query_prefix_stride,
-            QUERY_PREFIX,
-            REQUIRE_FULL,
-            MIN_MATCH,
-            HASH_MUL,
-            NUM_BUCKETS,
-            SLOTS,
-            MAX_DEPTH,
-            DEPTH_PO2,
-            K,
-            K_PO2,
-            2,
-        )
-    return _corpus_draft_impl(
-        row,
-        seq_len,
-        batch_idx,
-        table_ptr,
-        corpus_ptr,
-        corpus_doc_tags_ptr,
-        corpus_len,
-        query_prefix_ptr,
-        query_prefix_stride,
-        QUERY_PREFIX,
-        REQUIRE_FULL,
-        MIN_MATCH,
-        HASH_MUL,
-        NUM_BUCKETS,
-        SLOTS,
-        MAX_DEPTH,
-        DEPTH_PO2,
-        K,
-        K_PO2,
-        1,
-    )
-
-
 @triton.jit(do_not_specialize=["num_blocks"])
 def _suffix_finalize_kernel(
     token_ids_ptr,  # *int32  [max_num_reqs, token_ids_stride]
@@ -496,7 +378,6 @@ def _suffix_finalize_kernel(
     K: tl.constexpr,
     K_PO2: tl.constexpr,
     NB_PO2: tl.constexpr,
-    KEY_MODE: tl.constexpr,
 ):
     b = tl.program_id(0).to(tl.int64)
     req = tl.load(idx_mapping_ptr + b).to(tl.int64)
@@ -559,7 +440,6 @@ def _suffix_finalize_kernel(
                 DEPTH_PO2,
                 K,
                 K_PO2,
-                KEY_MODE,
             )
             # The longer match wins; ties go to the request's own history.
             use_corpus = g_len > l_len
@@ -574,7 +454,6 @@ def _suffix_finalize_kernel(
         match_len = l_len
         source = tl.zeros((), tl.int64)
 
-    draft_ok = draft_ok & (num_sampled > 0)
     num_valid = tl.sum(draft_ok.to(tl.int32), axis=0)
     # Invalid slots fall back to the last sampled token; they are verified as
     # ordinary (rejectable) drafts, so the fill value only affects efficiency.
@@ -1052,7 +931,6 @@ class SuffixSpeculator(BaseSpeculator):
             K_PO2=max(1, triton.next_power_of_2(num_tokens)),
             # Keep the JIT signature stable; num_scan_blocks masks stale slots.
             NB_PO2=max(1, triton.next_power_of_2(self.n_blocks)),
-            KEY_MODE=0,
             num_warps=4,
         )
         return self.drafts[: input_batch.num_reqs]

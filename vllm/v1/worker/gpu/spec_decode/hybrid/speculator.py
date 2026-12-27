@@ -47,7 +47,6 @@ def _hybrid_route_publish_kernel(
     STATS_K: tl.constexpr,
     K_PO2: tl.constexpr,
     PREFIX: tl.constexpr,
-    QUALITY_GATE: tl.constexpr,
     MIN_EXPECTED: tl.constexpr,
     EXPLORATION_INTERVAL: tl.constexpr,
 ):
@@ -85,44 +84,24 @@ def _hybrid_route_publish_kernel(
     )
     mature = history_mature & model_mature
     better = splice_score > model_score
-    if QUALITY_GATE:
+    if MIN_EXPECTED > 0:
         better = better & (splice_score >= MIN_EXPECTED)
     select = (~history_mature) | (mature & better)
     if EXPLORATION_INTERVAL > 0:
         explore = mature & ((route_index + b) % EXPLORATION_INTERVAL == 0)
         select = tl.where(explore, ~select, select)
     required = K - PREFIX
-    prefix_valid = (
-        tl.sum(
-            (
-                tl.load(
-                    model_drafts_ptr + b * model_drafts_stride + k,
-                    mask=k < PREFIX,
-                    other=0,
-                )
-                < 0
-            ).to(tl.int32),
-            axis=0,
-        )
-        == 0
-    )
+    model = tl.load(model_drafts_ptr + b * model_drafts_stride + k, mask=mask, other=-1)
     tail_mask = mask & (k >= PREFIX)
-    model_tail = tl.load(
-        model_drafts_ptr + b * model_drafts_stride + k,
-        mask=tail_mask,
+    suffix_pos = k - PREFIX
+    suffix = tl.load(
+        suffix_drafts_ptr + b * suffix_drafts_stride + suffix_pos,
+        mask=mask & (suffix_pos >= 0),
         other=-1,
     )
-    suffix_tail = tl.load(
-        suffix_drafts_ptr + b * suffix_drafts_stride + k - PREFIX,
-        mask=tail_mask,
-        other=-2,
-    )
+    prefix_valid = tl.sum(((model < 0) & (k < PREFIX)).to(tl.int32), axis=0) == 0
     different_tail = (
-        tl.sum(
-            tl.where(tail_mask, model_tail != suffix_tail, 0).to(tl.int32),
-            axis=0,
-        )
-        > 0
+        tl.sum(tl.where(tail_mask, model != suffix, 0).to(tl.int32), axis=0) > 0
     )
     select = select & different_tail
 
@@ -134,13 +113,6 @@ def _hybrid_route_publish_kernel(
     )
     use_suffix = valid & select & ~tl.load(structured_output_mask_ptr + b)
     req = tl.load(idx_mapping_ptr + b)
-    model = tl.load(model_drafts_ptr + b * model_drafts_stride + k, mask=mask, other=-1)
-    suffix_pos = k - PREFIX
-    suffix = tl.load(
-        suffix_drafts_ptr + b * suffix_drafts_stride + suffix_pos,
-        mask=mask & (suffix_pos >= 0),
-        other=-1,
-    )
     take_suffix = use_suffix & (k >= PREFIX)
     out = tl.where(take_suffix, suffix, model)
     tl.store(output_ptr + b * output_stride + k, out, mask=mask)
@@ -309,7 +281,6 @@ class SuffixSplice:
         num_sampled: torch.Tensor,
         k: int,
     ) -> torch.Tensor:
-        self.output_drafts[: input_batch.num_reqs, k:].fill_(-1)
         _hybrid_route_publish_kernel[(input_batch.num_reqs,)](
             self.suffix.num_valid,
             self.suffix.match_lens,
@@ -334,7 +305,6 @@ class SuffixSplice:
             STATS_K=self.num_speculative_steps,
             K_PO2=triton.next_power_of_2(k),
             PREFIX=self.prefix_len,
-            QUALITY_GATE=self.min_expected is not None,
             MIN_EXPECTED=self.min_expected or 0.0,
             EXPLORATION_INTERVAL=self.exploration_interval,
         )
