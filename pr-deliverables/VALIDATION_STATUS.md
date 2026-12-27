@@ -1,4 +1,4 @@
-# Validation status — 940cfe549 (production-identical to 18660ef660)
+# Validation status — 64de21cd03 (rebased onto f709689943)
 
 ## Completed
 
@@ -17,12 +17,14 @@
 
 ## Patch
 
-- Target: `940cfe54905d442f1cdc08ce6b744886f5ba9ab5`
-- Target tree: `eea411baad142c0ea8cc4dd55fcfd8caac189189`
-- Patch SHA-256: `5de3115aeaf2449636f131da8513ad2fdf79ac625f4937fdf1f64efc020dcd12`
-- Applying the patch to clean `fcdb8ddb8c` produces exactly the target tree.
-- Full diff: 24 changed files, 2404 insertions, and 168 deletions. Production code is unchanged from the measured `18660ef660`.
-- Candidate regression: four upstream distribution tests collected; `29 passed, 785 deselected in 14.00s` for configuration and `58 passed in 18.12s` for kernels.
+- Target: `64de21cd03b0e996f52118e5bb459eb738b9e980`
+- Target tree: `9b922a91a4cd0eaea57e1e641288c0ed67500a28`
+- Patch SHA-256: `1675ef61a7421e1d3c9d762eb13d8961e7f77409c8b72c045471e1adbdb2a60d`
+- Applying `suffix-splice-upstream-f709689943.patch` to clean `f709689943` produces exactly the target tree.
+- Full diff: 24 changed files, 2403 insertions, and 168 deletions. Measurements were taken at `18660ef660` before the final rebase.
+- Rebased regression: `29 passed, 832 deselected in 55.61s` for configuration, `58 passed in 22.44s` for kernels, and `386 passed, 3 deselected in 144.53s` for scheduler.
+- Rebased real-model DFlash/string-stop E2E: `2 passed, 12 deselected in 275.20s`. On the local 16 GB GPU, only the test resource limit changed from 0.9 to 0.98 to accommodate the current main warmup/KV accounting; all correctness and output assertions remained unchanged. Raw logs: `h20_results/rebased-64de-*.log`.
+- Ruff 0.17.2 check and format passed for all 21 changed Python files on `64de21cd03`.
 
 ## Current H20 rerun — completed
 
@@ -41,7 +43,7 @@
 
 ## Remaining human work
 
-No upstream PR has been created. Formal target `940cfe549` is present locally and on H20, but pushing it requires the user's GitHub credentials; the noninteractive push attempt failed without authentication. The human submitter must review every changed line, push the branch, and rerun relevant tests as required by vLLM policy. Both final H20 Qwen and Muse matrices are complete at `18660ef660`; the RTX `80c92491a3` matrix and earlier H20 results remain historical/reference evidence and are labeled accordingly. The extended H20 sampling invocation has four fixed-prompt coverage failures and is not described as green. Formal target `940cfe549` separates those extended statistical experiments from deterministic engineering regression while preserving all records. Muse's mixed and negative performance results are disclosed in full.
+No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. Formal target `64de21cd03` consolidates five functional commits on current main. Both final H20 Qwen and Muse matrices are complete at `18660ef660`; the RTX `80c92491a3` matrix and earlier H20 results remain historical/reference evidence and are labeled accordingly. The extended H20 sampling invocation has four fixed-prompt coverage failures and is not described as green. Formal target `64de21cd03` separates those extended statistical experiments from deterministic engineering regression while preserving all records. Muse's mixed and negative performance results are disclosed in full.
 
 ## Evidence
 

@@ -24,17 +24,18 @@ N means native DFlash/DFlash2, L means request-local splice, and S means request
 
 ### Validation
 
-The formal PR target is `940cfe54905d442f1cdc08ce6b744886f5ba9ab5`, based on upstream main `fcdb8ddb8c0ef6007ed7740611302387bde3d7c6`. Its production implementation is identical to the fully measured `18660ef660357f9c288221f4517c9e9e761e4299`; the final commit only restores the extended statistical experiment file to upstream scope. Extended experiments remain in the evidence archive rather than the formal merge gate.
+The formal PR target is `64de21cd03b0e996f52118e5bb459eb738b9e980`, rebased onto upstream main `f7096899436ed16da368e23166aa175aab414acc`. The performance matrices were measured at `18660ef660357f9c288221f4517c9e9e761e4299` before this final rebase. The current branch consolidates five functional commits and preserves splice behavior while incorporating current upstream changes. Extended experiments remain in the evidence archive rather than the formal merge gate.
 
 | Check | Result |
 |---|---|
-| Configuration, formal target | `29 passed, 785 deselected in 14.00s` |
-| Hybrid/suffix kernels, formal target | `58 passed in 18.12s` |
+| Configuration, rebased target | `29 passed, 832 deselected in 55.61s` |
+| Hybrid/suffix kernels, rebased target | `58 passed in 22.44s` |
 | Upstream distribution test collection | 4 tests collected |
-| Standard DFlash and string-stop E2E | `2 passed in 179.02s` |
+| Standard DFlash and string-stop E2E, measured branch | `2 passed in 179.02s` |
+| Standard DFlash and string-stop E2E, rebased target | `2 passed in 275.20s` |
 | MTP E2E | `1 passed in 149.30s` |
 | DFlash2, concurrency 1 / 2 | `1 passed in 136.09s` / `1 passed in 179.25s` |
-| Scheduler regression | `374 passed, 3 deselected in 149.51s` |
+| Scheduler regression, rebased target | `386 passed, 3 deselected in 144.53s` |
 | PP/DCP/PCP configuration guards | `3 passed in 3.93s` |
 
 Representative commands:
@@ -49,9 +50,9 @@ python -m pytest -vv -s \
   -k splice
 ```
 
-The five splice E2E scenarios have independent final-source passes. A duplicate-orchestrator attempt that launched conflicting pytest instances is retained as an invalid run and is not counted as a product pass or failure.
+The five splice E2E scenarios have independent final-source passes. A duplicate-orchestrator attempt that launched conflicting pytest instances is retained as an invalid run and is not counted as a product pass or failure. The rebased local DFlash/string-stop run changes only `gpu_memory_utilization` from 0.9 to 0.98 to fit the current main warmup/KV accounting on the 16 GB GPU; all correctness and output assertions are unchanged.
 
-Ruff check/format, markdownlint, typos, Buildkite key/tethering, config validation, and applicable non-type hooks passed during pre-cleanup validation. The final test-only deletion introduces no production or lint-rule changes. The earlier `uv check` comparison reported the same 251 diagnostics on clean main and the PR. `git diff --check` passes. Applying `suffix-splice-upstream-fcdb8ddb8.patch` to clean `fcdb8ddb8c` produces exactly the target Git tree `eea411baad142c0ea8cc4dd55fcfd8caac189189`; see `PATCH_MANIFEST.json` for hashes.
+Ruff 0.17.2 check and format pass for all 21 changed Python files on the rebased target. Markdownlint, typos, Buildkite key/tethering, config validation, and applicable non-type hooks passed during pre-cleanup validation. The earlier `uv check` comparison reported the same 251 diagnostics on clean main and the PR. `git diff --check` passes. Applying `suffix-splice-upstream-f709689943.patch` to clean `f709689943` produces exactly the target Git tree `9b922a91a4cd0eaea57e1e641288c0ed67500a28`; see `PATCH_MANIFEST.json` for hashes.
 
 The archived extended sampling experiment completed 9/13 scenarios in its final invocation. Four fixed-prompt K15 scenarios observed no shared-corpus match and exited before distribution checking; K3, random K15, and shutdown passed without numerical or output assertion failures. Earlier parameter-matched staged records and all failures remain archived. Formal validation relies on deterministic engineering regression and upstream distribution coverage, not a claim of mathematical distribution proof.
 
