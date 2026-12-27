@@ -146,7 +146,10 @@ error are excluded from the shared corpus so trimmed or failed output cannot
 become other requests' candidates; request-local matching is unaffected. Set
 `suffix_hybrid_min_expected_accepted` to add an expected acceptance
 threshold after the statistics mature. Counts are halved every
-`suffix_hybrid_stats_half_life` feedback steps (default 1024).
+`suffix_hybrid_stats_half_life` feedback steps (default 1024). Both maturity
+counters decay on this global schedule. Sparse buckets can therefore remain in
+cold-start routing instead of reaching a sustained quality comparison; the
+expected-acceptance threshold is not a hard guarantee for low-frequency buckets.
 `suffix_hybrid_exploration_interval` is disabled by default. A positive interval
 N inverts the mature routing decision every N steps per batch row, collecting
 fresh comparison samples for both routes. Exploration still requires a valid
@@ -166,8 +169,8 @@ also uses process-wide acceptance statistics for routing, so seeded sampling is
 not guaranteed to be reproducible across unrelated traffic even when
 `suffix_decoding_corpus_tokens=0`; that setting disables token-corpus sharing,
 not routing-statistic sharing. Splice retains a dense GPU token history, so
-account for `max_num_seqs * max_model_len * 4` bytes in addition to the corpus
-and lookup scratch space.
+account for `max_num_seqs * max_model_len * 4` bytes in addition to the corpus,
+its per-token document metadata, and lookup scratch space.
 
 ## Custom Speculators (Experimental)
 
