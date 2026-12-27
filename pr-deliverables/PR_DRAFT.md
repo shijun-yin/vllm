@@ -15,21 +15,21 @@ Native DFlash drafting does not reuse suffixes from the current request or compl
 
 Evidence archive: [raw results, logs, patch, and manifests](https://github.com/shijun-yin/vllm/tree/pr/suffix-splice-results/pr-deliverables).
 
-- Full-dataset, unique, unseeded Qwen requests on RTX 5070 Ti: Blazedit improves by +13.36%/+17.54%/+6.93% at B4/B8/B16; Coding and RAG are close to neutral and change sign by batch.
+- Full-dataset, unique, unseeded Qwen requests on RTX 5070 Ti with Python 3.14.4: Blazedit improves by +12.76%/+11.89%/+10.02% at B4/B8/B16; Coding and RAG are close to neutral and change sign by batch.
 - H20 repeated-request Qwen matrix: 8/9 hot mean S/N groups improve; B8 Coding is -4.71%. All 24 N/L/S results and 216 waves pass strict manifest validation.
-- A complete 24-turn SWE-agent trace improves from 110.72 tok/s with native DFlash to 120.47 tok/s with full splice (+8.82%).
+- A complete 24-turn SWE-agent trace on the final target improves from 114.20 tok/s with native DFlash to 129.77 tok/s with full splice (+13.64%).
 - These are workload-specific results, not evidence that every model or request distribution benefits.
 
 N means native DFlash/DFlash2, L means request-local splice, and S means request-local plus cross-request full splice. AL is accepted draft tokens per draft/verification round. AL explains the mechanism but is not used as a substitute for measured throughput.
 
 ### Validation
 
-The formal PR target is `64de21cd03b0e996f52118e5bb459eb738b9e980`, rebased onto upstream main `f7096899436ed16da368e23166aa175aab414acc`. The performance matrices were measured at `18660ef660357f9c288221f4517c9e9e761e4299` before this final rebase. The current branch consolidates five functional commits and preserves splice behavior while incorporating current upstream changes. Extended experiments remain in the evidence archive rather than the formal merge gate.
+The formal PR target is `f65fa2f61d12c37ae0f2047c5d54fe327361ba74`, rebased onto upstream main `f7096899436ed16da368e23166aa175aab414acc`. The branch consolidates the work into six functional commits. The full-dataset matrix was measured at `64de21cd03`; the H20 matrix was measured at `18660ef660357f9c288221f4517c9e9e761e4299` before the final rebase. The final commit changes only zero-draft feedback clearing and is covered by the kernel regression and final agent replay below. Extended experiments remain in the evidence archive rather than the formal merge gate.
 
 | Check | Result |
 |---|---|
 | Configuration, rebased target | `29 passed, 832 deselected in 55.61s` |
-| Hybrid/suffix kernels, rebased target | `58 passed in 22.44s` |
+| Hybrid/suffix kernels, final target | `59 passed in 14.45s` |
 | Upstream distribution test collection | 4 tests collected |
 | Standard DFlash and string-stop E2E, measured branch | `2 passed in 179.02s` |
 | Standard DFlash and string-stop E2E, rebased target | `2 passed in 275.20s` |
@@ -52,7 +52,9 @@ python -m pytest -vv -s \
 
 The five splice E2E scenarios have independent final-source passes. A duplicate-orchestrator attempt that launched conflicting pytest instances is retained as an invalid run and is not counted as a product pass or failure. The rebased local DFlash/string-stop run changes only `gpu_memory_utilization` from 0.9 to 0.98 to fit the current main warmup/KV accounting on the 16 GB GPU; all correctness and output assertions are unchanged.
 
-Ruff 0.17.2 check and format pass for all 21 changed Python files on the rebased target. Markdownlint, typos, Buildkite key/tethering, config validation, and applicable non-type hooks passed during pre-cleanup validation. The earlier `uv check` comparison reported the same 251 diagnostics on clean main and the PR. `git diff --check` passes. Applying `suffix-splice-upstream-f709689943.patch` to clean `f709689943` produces exactly the target Git tree `9b922a91a4cd0eaea57e1e641288c0ed67500a28`; see `PATCH_MANIFEST.json` for hashes.
+Ruff 0.17.2 check and format pass for all 21 changed Python files on the final target. Applicable pre-commit hooks pass, including markdownlint, typos, ty, Buildkite key/tethering, config validation, docstring checks, and dead-code checks. `check-label-rules` reports an unrelated existing `label-structured-output` rule targeting the absent `benchmarks/structured_schemas/` path; this PR does not modify that rule or its data. Shellcheck and pip-compile have no matching changed files. The earlier `uv check` comparison reported the same 251 diagnostics on clean main and the PR. `git diff --check` passes. Applying `suffix-splice-upstream-f709689943.patch` to clean `f709689943` produces exactly the target Git tree `49ef2ee0a9c8e67f51e2b970e31a0f2cc0062e86`; see `PATCH_MANIFEST.json` for hashes.
+
+The final zero-draft regression failed before the fix because `_hybrid_invalidate_kernel` was absent, then passed as part of `59 passed in 14.45s`. Raw logs: `h20_results/rebased-64de-zero-k-before.log` and `rebased-64de-sync-fix-kernels.log`. The complete agent replay also passes with `VLLM_GPU_SYNC_CHECK=error`; the pre-fix L path had failed with `GPU<->CPU sync detected`.
 
 The archived extended sampling experiment completed 9/13 scenarios in its final invocation. Four fixed-prompt K15 scenarios observed no shared-corpus match and exited before distribution checking; K3, random K15, and shutdown passed without numerical or output assertion failures. Earlier parameter-matched staged records and all failures remain archived. Formal validation relies on deterministic engineering regression and upstream distribution coverage, not a claim of mathematical distribution proof.
 
@@ -60,33 +62,33 @@ The archived extended sampling experiment completed 9/13 scenarios in its final 
 
 #### Full-dataset, unique, unseeded Qwen requests
 
-All 21 eligible Blazedit, 70 Coding, and 63 RAG prompts were run once on RTX 5070 Ti at `18660ef660`. The run sets no request or engine seed, preserves original dataset order without shuffling, and uses one cold wave with no warmup/hot repetition. Model loading is excluded; first-request runtime work is included. Raw per-request results: `pr-performance-full-noseed-qwen-18660/PERFORMANCE.md`.
+All 21 eligible Blazedit, 70 Coding, and 63 RAG prompts were run once on RTX 5070 Ti at `64de21cd03` with Python 3.14.4. The run sets no request or engine seed, preserves original dataset order without shuffling, and uses one cold wave with no warmup/hot repetition. Model loading is excluded; first-request runtime work is included. Raw per-request results: `pr-performance-full-noseed-qwen-64de/PERFORMANCE.md`.
 
 | Batch | Dataset | Requests | L/N | S/L | S/N |
 |---:|---|---:|---:|---:|---:|
-| B4 | Blazedit | 21 | +19.02% | -4.76% | +13.36% |
-| B4 | Coding | 70 | -6.28% | +5.18% | -1.42% |
-| B4 | RAG | 63 | +0.04% | +2.08% | +2.11% |
-| B8 | Blazedit | 21 | +16.07% | +1.27% | +17.54% |
-| B8 | Coding | 70 | +2.02% | -0.97% | +1.04% |
-| B8 | RAG | 63 | +6.15% | -5.47% | +0.34% |
-| B16 | Blazedit | 21 | +7.04% | -0.10% | +6.93% |
-| B16 | Coding | 70 | +1.28% | -2.71% | -1.47% |
-| B16 | RAG | 63 | -0.39% | +0.84% | +0.45% |
+| B4 | Blazedit | 21 | +11.28% | +1.33% | +12.76% |
+| B4 | Coding | 70 | -1.11% | -0.25% | -1.36% |
+| B4 | RAG | 63 | -1.16% | +1.19% | +0.01% |
+| B8 | Blazedit | 21 | +9.91% | +1.79% | +11.89% |
+| B8 | Coding | 70 | -3.59% | +0.34% | -3.26% |
+| B8 | RAG | 63 | -1.81% | +3.67% | +1.79% |
+| B16 | Blazedit | 21 | +9.08% | +0.86% | +10.02% |
+| B16 | Coding | 70 | -1.08% | +1.44% | +0.34% |
+| B16 | RAG | 63 | +1.49% | -1.86% | -0.40% |
 
 Blazedit retains a positive S/N gain at every measured batch size. Coding and RAG are close to neutral under unique requests. The larger repeated-prompt hot gains below must not be applied to fresh independent traffic.
 
 #### Complete SWE-agent trace
 
-One `django-money` SWE-agent trajectory was replayed locally with all 24 assistant turns and original tool responses. Qwen regenerates each current assistant response, with no seed or shuffle and prefix caching enabled. Model loading is excluded from turn timings. This is one complete trace, not a cross-agent generalization claim. Raw per-turn records: `agent-trace-qwen-18660/PERFORMANCE.md`.
+One `django-money` SWE-agent trajectory was replayed locally at `f65fa2f61d` with Python 3.14.4, all 24 assistant turns, and original tool responses. Qwen regenerates each current assistant response, with no seed or shuffle and prefix caching enabled. All N/L/S runs pass with `VLLM_GPU_SYNC_CHECK=error`. Model loading is excluded from turn timings. This is one complete trace, not a cross-agent generalization claim. Raw per-turn records: `agent-trace-qwen-f65fa2/PERFORMANCE.md`.
 
 | Mode | Output tokens | Generation seconds | tok/s | AL |
 |---|---:|---:|---:|---:|
-| N | 3713 | 33.537 | 110.72 | 1.875 |
-| L | 3761 | 31.722 | 118.56 | 2.097 |
-| S | 3815 | 31.666 | 120.47 | 2.235 |
+| N | 3713 | 32.513 | 114.20 | 1.880 |
+| L | 3761 | 30.041 | 125.19 | 2.099 |
+| S | 3815 | 29.397 | 129.77 | 2.234 |
 
-L/N is +7.09%, S/L is +1.61%, and S/N is +8.82%.
+L/N is +9.63%, S/L is +3.66%, and S/N is +13.64%.
 
 #### H20 repeated-request Qwen matrix
 
@@ -108,7 +110,9 @@ Hot S/L and S/N are positive in 22/24 pairs each; both S/N regressions are B8 Co
 
 The earlier RTX `80c92491a3` matrix remains a historical reference, not a measurement of the simplified production implementation. It had positive mean hot S/N in all nine groups, including B4 Blazedit +27.77%, Coding +3.94%, and RAG +7.81%; see `pr-performance-nls-80c/PERFORMANCE.md`. Other earlier matrices and negative independent-prompt ablations remain in the evidence archive.
 
-### Details and limitations
+---
+
+### Details
 
 The change isolates candidate lookup and routing in suffix/hybrid speculators. Scheduler changes carry final trimmed lengths, corpus exclusion IDs, and structured-output request IDs. Finished responses are ingested once with their actual committed length. Internal-error and stop/abort-trimmed responses are excluded as appropriate, and runner shutdown releases splice resources.
 
@@ -116,7 +120,7 @@ The shared corpus physically retains a short prompt context alongside completed 
 
 Corpus capacity and dense history memory are bounded by configuration. Dense history additionally requires `max_num_seqs * max_model_len * 4` bytes plus corpus, per-token document metadata, and lookup scratch memory. Shared-corpus routing statistics can affect performance across otherwise unrelated traffic. The feature therefore remains opt-in.
 
-A [2026-12-23 duplicate review](https://github.com/shijun-yin/vllm/blob/pr/suffix-splice-results/pr-deliverables/DUPLICATE_CHECK.md) found no existing model/suffix splicing implementation. Direct overlaps are disclosed: #73616 changes suffix-corpus admission but does not implement hybrid routing; #71053 adds corpus namespaces; #72115 bounds the standalone suffix scan grid, while its unstable chunked-finalization experiment was reverted here; #72422, #76903, and #74201 address unrelated DFlash/GDN/grammar paths. #24344 was a closed multi-drafter design, whereas this change publishes one spliced linear draft. #25784 is the merged suffix-decoding foundation reused here.
+A [2026-12-28 duplicate review](https://github.com/shijun-yin/vllm/blob/pr/suffix-splice-results/pr-deliverables/DUPLICATE_CHECK.md) found no identical fixed-width, acceptance-routed tail-splice implementation. The closest open work is #76995, which cascades suffix and neural drafting with wide verify windows; this PR instead retains a model prefix and replaces the tail using per-position acceptance history at the model's fixed width. This is a direct design overlap that should be coordinated rather than presented as unrelated work. #60615 separately combines request-local n-gram lookup with single-request MTP. #73616 changes suffix-corpus admission, #71053 adds corpus namespaces, and #72115 bounds the standalone suffix scan; their semantics must be preserved on rebase. #66658 and #66776 cover lossy-verifier and dynamic-K safeguards, while #72422, #76903, and #74201 address unrelated DFlash/GDN/grammar paths. #24344 was a closed multi-drafter design, and #25784 is the merged suffix-decoding foundation reused here.
 
 AI assistance was used for implementation, tests, validation, and PR preparation. The human submitter must review every changed line and rerun relevant tests before submission.
 

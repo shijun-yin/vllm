@@ -1,25 +1,26 @@
 {
   "baseline_sha": "f7096899436ed16da368e23166aa175aab414acc",
-  "target_sha": "64de21cd03b0e996f52118e5bb459eb738b9e980",
-  "target_tree_sha": "9b922a91a4cd0eaea57e1e641288c0ed67500a28",
+  "target_sha": "f65fa2f61d12c37ae0f2047c5d54fe327361ba74",
+  "target_tree_sha": "49ef2ee0a9c8e67f51e2b970e31a0f2cc0062e86",
   "patch_path": "pr-deliverables/suffix-splice-upstream-f709689943.patch",
-  "patch_sha256": "1675ef61a7421e1d3c9d762eb13d8961e7f77409c8b72c045471e1adbdb2a60d",
+  "patch_sha256": "f12961ce47d305506ea733c6ec7f2c36c71e548bd880fb92c404b4bf940fd6ea",
   "changed_files": 24,
   "verification": {
     "git_apply_index_check": "passed",
     "tree_after_apply_matches_target": true,
-    "simplification": "29 original commits consolidated into five functional commits and rebased onto current main; extended statistical experiments are retained at 18660ef660",
-    "current_kernel_tests": "58 passed in 22.44s at 64de21cd03 with the matching f709689943 precompiled wheel",
+    "simplification": "29 original commits consolidated into six functional commits and rebased onto current main; extended statistical experiments are retained at 18660ef660",
+    "current_kernel_tests": "59 passed in 14.45s at the final zero-draft sync fix; the new regression failed before the fix because _hybrid_invalidate_kernel was absent",
     "current_config_tests": "29 passed, 832 deselected in 55.61s at 64de21cd03",
     "current_scheduler_tests": "386 passed, 3 deselected in 144.53s at 64de21cd03; the three deselected cases require multi-GPU PP",
     "current_splice_e2e": "All five scenarios passed at 18660ef660; rebased DFlash/string-stop E2E passed 2 tests in 275.20s using only a resource-only gpu_memory_utilization adjustment from 0.9 to 0.98 for the 16 GB GPU",
+    "gpu_sync_check": "The pre-fix agent L path failed with GPU<->CPU sync detected. The final-SHA N/L/S replay at f65fa2f61d completed all 24 turns per mode with VLLM_GPU_SYNC_CHECK=error and no sync error; see agent-trace-qwen-f65fa2",
     "current_sampling": "The extended experiment at 18660ef660 had 9/13 passing scenarios; four fixed-prompt K15 cases observed zero corpus matches before distribution checking. Historical staged passes remain archived, and the formal PR retains only upstream distribution coverage",
     "random_k15": "Current H20 native and target pairs are 319/319, 319/319, 166/166, and 166/166 with intervals 0/0/0/1",
     "random_rejected_after_intersection": "0 groups in every current report; no random rejected-after distribution claim",
     "cpu_checks": "27 sampling checks and four DFlash2 comparator checks passed in the experiment branch",
-    "performance_reference": "Qwen and Muse each completed 24 valid N/L/S results at 18660ef660; full-dataset no-seed Qwen and one complete SWE-agent trace are separately archived",
+    "performance_reference": "Qwen and Muse each completed 24 valid N/L/S results at 18660ef660; full-dataset no-seed Qwen at 64de21cd03 and the final complete SWE-agent trace at f65fa2f61d are separately archived",
     "generic_protocol_validation": "G0/G3, optional-warmup, zero-draft, no-seed, and pre-model argument checks passed; strict N/L/S validation remains enforced",
-    "h20_final_validation": "Qwen and Muse measurements completed before the final rebase. Current 64de21cd03 passes configuration, kernel, scheduler, and local real-model E2E regression",
-    "submission_status": "Rebased and verified locally; remote update pending push"
+    "h20_final_validation": "Qwen and Muse measurements completed before the final rebase. The rebased target passes configuration, kernel, scheduler, and local real-model E2E regression",
+    "submission_status": "Final source and patch verified; ready for human PR creation, with no upstream PR created"
   }
 }

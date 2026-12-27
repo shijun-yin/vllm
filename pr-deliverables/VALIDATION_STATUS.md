@@ -1,4 +1,4 @@
-# Validation status — 64de21cd03 (rebased onto f709689943)
+# Validation status — f65fa2f61d (rebased onto f709689943)
 
 ## Completed
 
@@ -11,20 +11,23 @@
   - Random BI async uses 1000 requests with explicit exploration of both routes and reaches 85 native and 85 target rejected-after pairs, with zero maximum error.
 - Random K15 uses route intervals 0/0/0/1 for default sync/default async/BI sync/BI async. The corresponding native and target rejected-after pairs are 33/33, 35/35, 42/42, and 85/85, sourced from P33/P33/P33/P35. Only BI async is a forced-exploration stress case; its default-route attempts had 9 and 6 visible positions and remain preserved as failures. All four selected reports have `unvalidated_categories=[]`, while the strict random rejected-after intersection remains empty and is not claimed as validated.
 - All 27 sampling CPU checks and four DFlash2 comparator CPU checks pass. No threshold was lowered and no failure was hidden by a skip.
+- Focused shared-state/security review confirms that corpus/history allocations are configuration-bounded, structured-output rows bypass splice, stop/abort-trimmed responses are excluded, and response candidates retain their source-document checks. Shared prompt context is match-only. The shared corpus is explicitly not a tenant/security boundary and does not inherit prefix-cache `cache_salt` or LoRA isolation; mutually untrusted deployments must disable it or use isolated engines.
 - C1 uses unrounded aggregation: hot S/L 22/24, hot S/N 23/24, all nine mean S/N cells positive; cold S/L is negative in 11/24 pairs.
 - C2 accepts legal G0/G3, optional-warmup, and zero-draft records with atomic write/read validation. Strict N/L/S still rejects disabled warmup, invalid configuration, N/L swaps, and wrong code. Invalid arguments fail before model loading.
 - Current and historical 48 JSON results pass validation. The 24-result matrix at `80c92491a3` remains reference evidence, not a performance measurement of the simplified implementation.
 
 ## Patch
 
-- Target: `64de21cd03b0e996f52118e5bb459eb738b9e980`
-- Target tree: `9b922a91a4cd0eaea57e1e641288c0ed67500a28`
-- Patch SHA-256: `1675ef61a7421e1d3c9d762eb13d8961e7f77409c8b72c045471e1adbdb2a60d`
+- Target: `f65fa2f61d12c37ae0f2047c5d54fe327361ba74`
+- Target tree: `49ef2ee0a9c8e67f51e2b970e31a0f2cc0062e86`
+- Patch SHA-256: `f12961ce47d305506ea733c6ec7f2c36c71e548bd880fb92c404b4bf940fd6ea`
 - Applying `suffix-splice-upstream-f709689943.patch` to clean `f709689943` produces exactly the target tree.
-- Full diff: 24 changed files, 2403 insertions, and 168 deletions. Measurements were taken at `18660ef660` before the final rebase.
+- Full diff: 24 changed files, 2421 insertions, and 168 deletions. The H20 matrix was measured at `18660ef660`; the full-dataset matrix was measured at `64de21cd03`; the final agent replay uses `f65fa2f61d`.
 - Rebased regression: `29 passed, 832 deselected in 55.61s` for configuration, `58 passed in 22.44s` for kernels, and `386 passed, 3 deselected in 144.53s` for scheduler.
 - Rebased real-model DFlash/string-stop E2E: `2 passed, 12 deselected in 275.20s`. On the local 16 GB GPU, only the test resource limit changed from 0.9 to 0.98 to accommodate the current main warmup/KV accounting; all correctness and output assertions remained unchanged. Raw logs: `h20_results/rebased-64de-*.log`.
-- Ruff 0.17.2 check and format passed for all 21 changed Python files on `64de21cd03`.
+- Ruff 0.17.2 check and format passed for all 21 changed Python files on `64de21cd03`; both files changed by `f65fa2f61d` pass again on the final target.
+- Strict sync validation exposed a k=0 host synchronization in `last_valid[input_batch.idx_mapping] = 0`. The new regression failed before the fix with missing `_hybrid_invalidate_kernel` (`rebased-64de-zero-k-before.log`) and the fixed hybrid/suffix suite passes `59 passed in 14.45s` (`rebased-64de-sync-fix-kernels.log`). The pre-fix agent L path failed with `GPU<->CPU sync detected`; the fixed N/L/S functional replay completed all 24 turns per mode without sync errors.
+- Applicable pre-commit hooks pass on the rebased source. `check-label-rules` reports an unrelated existing `label-structured-output` rule targeting the absent `benchmarks/structured_schemas/`; the PR does not modify that rule or data. Shellcheck/pip-compile have no matching changed files. A CRLF-only failure in the validation copy's Docker graph hook was corrected in the copy and the hook then passed; no production file was changed.
 
 ## Current H20 rerun — completed
 
@@ -38,12 +41,18 @@
 - A separate instrumented B8 Coding seed-291000 profile is archived in `h20-b8-coding-profile-18660/`. In that diagnostic run, N/L/S execute-model calls were 310/324/351, execute-model device time was 3204.9/3328.3/3576.9 ms, and inter-step gaps were 3567.1/3716.1/3983.3 ms. Direct suffix kernels were only a small part; S versus L added about 42 ms of host postprocessing and 35 ms of native-propose host time. This supports verification-round/scheduling and postprocessing overhead as the explanation for the negative B8 Coding operating point, not suffix-kernel scaling. Instrumentation changes timing and stochastic trajectories, so these values are mechanism evidence only and do not replace the formal matrix.
 - Muse target and assistant files were fully downloaded to the 500 GB `/data` disk and validated against the pinned file tree, including sizes and safetensors headers. The DFlash2 assistant has `dflash_config.block_size=16`. The real-model splice smoke passed with 64 output tokens, accepted length 11.6667, and both local/corpus suffix observations and acceptances. Raw artifacts: `pr-performance-h20-muse-18660/muse-smoke.json` and `muse-smoke.log`.
 - The Muse N/L/S matrix completed 24/24 results and 216 waves at 01:28:46 CST. `PERFORMANCE.md` regenerates byte-identically remotely and in local WSL; SHA-256 is `9df1e9ac48731a132d44a622b32d28c1f80014edf4ebb21ae7077cd97b047ecb`. Only 4/9 hot mean S/N groups are positive, with hot S/L 11/24 and S/N 10/24. Blazedit regresses at every measured batch size; RAG improves at B8/B16. These results are disclosed in full in `pr-performance-h20-muse-18660/PERFORMANCE.md` and do not support cross-model generalization.
-- A separate local Qwen full-dataset run completed 27/27 results with no explicit request/engine seed, no shuffle, and one cold wave per unique prompt. It covers 21 Blazedit, 70 Coding, and 63 RAG prompts. Blazedit S/N is +13.36%/+17.54%/+6.93% at B4/B8/B16; Coding is -1.42%/+1.04%/-1.47%; RAG is +2.11%/+0.34%/+0.45%. Strict request/manifest validation and report generation passed. See `pr-performance-full-noseed-qwen-18660/PERFORMANCE.md`.
-- A complete 24-turn `django-money` SWE-agent trace passed N/L/S replay with matching prompts, no seed, and prefix caching. N/L/S throughput was 110.72/118.56/120.47 tok/s and AL was 1.875/2.097/2.235; S/N was +8.82%. This is a single-trace result, not a general agent-workload claim. See `agent-trace-qwen-18660/PERFORMANCE.md`.
+- The final-target local Qwen full-dataset run completed 27/27 results with Python 3.14.4, no explicit request/engine seed, no shuffle, and one cold wave per unique prompt. It covers 21 Blazedit, 70 Coding, and 63 RAG prompts. Blazedit S/N is +12.76%/+11.89%/+10.02% at B4/B8/B16; Coding is -1.36%/-3.26%/+0.34%; RAG is +0.01%/+1.79%/-0.40%. Strict request/manifest validation and report generation passed. The validation copy's only non-production difference is the documented lint-script CRLF normalization. See `pr-performance-full-noseed-qwen-64de/PERFORMANCE.md`.
+- A complete 24-turn `django-money` SWE-agent trace passed final-target N/L/S replay at `f65fa2f61d` with Python 3.14.4, matching prompts, no seed, prefix caching, and `VLLM_GPU_SYNC_CHECK=error`. N/L/S throughput was 114.20/125.19/129.77 tok/s and AL was 1.880/2.099/2.234; L/N was +9.63%, S/L +3.66%, and S/N +13.64%. All 72 turns completed and no log contains a GPU sync error. This is a single-trace result, not a general agent-workload claim. See `agent-trace-qwen-f65fa2/PERFORMANCE.md`.
 
 ## Remaining human work
 
-No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. Formal target `64de21cd03` consolidates five functional commits on current main. Both final H20 Qwen and Muse matrices are complete at `18660ef660`; the RTX `80c92491a3` matrix and earlier H20 results remain historical/reference evidence and are labeled accordingly. The extended H20 sampling invocation has four fixed-prompt coverage failures and is not described as green. Formal target `64de21cd03` separates those extended statistical experiments from deterministic engineering regression while preserving all records. Muse's mixed and negative performance results are disclosed in full.
+No upstream PR has been created. Formal target `f65fa2f61d` consolidates the work into six functional commits on current main. Both final H20 Qwen and Muse matrices are complete at `18660ef660`; the RTX `80c92491a3` matrix and earlier H20 results remain historical/reference evidence and are labeled accordingly. The extended H20 sampling invocation has four fixed-prompt coverage failures and is not described as green. Muse's mixed and negative performance results are disclosed in the archive but intentionally excluded from the PR description.
+
+- **Human accountability:** the submitter must review every changed line and rerun relevant tests as required by vLLM policy.
+- **RFC/design issue:** the PR adds 952 production lines across 14 `vllm/` files, above the guide's 500-line large-change threshold. No RFC issue exists yet; the submitter should open/link one or explicitly obtain maintainer agreement on the design, including the overlap with #76995.
+- **Checkpoint hosting:** splice E2E uses `z-lab/Qwen3-4B-DFlash-b16`, which current main already uses elsewhere, so this PR adds no new checkpoint dependency. Nevertheless, current test policy disallows personal-account CI checkpoints; confirm the existing checkpoint's accepted hosting/CI collection status with maintainers rather than claiming this is resolved.
+- **CI selection:** kernel tests are selected by `v1-spec-decode`; splice E2E remains under the existing ngram/suffix CI path, with source dependencies extended for the new runner/config paths. Local validation does not prove that upstream CI has run.
+- **Serving boundary:** the full-dataset and agent benchmarks use `LLM.generate`, not `vllm serve` / `vllm bench serve`. No HTTP serving benchmark claim is made. If maintainers require a `vllm bench serve` comparison for this performance PR, that evidence remains to be collected; current claims are limited to the documented offline engine workloads.
 
 ## Evidence
 
@@ -73,3 +82,9 @@ No upstream PR has been created. The human submitter must review every changed l
 - `h20_results/p34-sampling-coverage-completion.log`
 - `h20_results/p35-random-invariant-async-explore.log`
 - `pr-performance-nls-80c/PERFORMANCE.md`
+- `pr-performance-full-noseed-qwen-64de/PERFORMANCE.md`
+- `agent-trace-qwen-f65fa2/PERFORMANCE.md`
+- `h20_results/rebased-64de-zero-k-before.log`
+- `h20_results/rebased-64de-sync-fix-kernels.log`
+- `DUPLICATE_CHECK.md`
+- `DUPLICATE_CHECK_2026-12-28.json`

@@ -1,7 +1,13 @@
 import json
+import os
 from pathlib import Path
 
-ROOT = Path("/mnt/c/LLM/hybrid_spec/pr-deliverables/agent-trace-qwen-18660")
+ROOT = Path(
+    os.environ.get(
+        "AGENT_ROOT", "/mnt/c/LLM/hybrid_spec/pr-deliverables/agent-trace-qwen-18660"
+    )
+)
+CODE = os.environ.get("AGENT_CODE_SHA", "18660ef660357f9c288221f4517c9e9e761e4299")
 MODES = ("n", "l", "s")
 payloads = {mode: json.loads((ROOT / f"{mode}.json").read_text()) for mode in MODES}
 for mode, payload in payloads.items():
@@ -11,16 +17,38 @@ for mode, payload in payloads.items():
     assert payload["shuffle"] is False
     assert payload["prefix_caching"] is True
     assert len(payload["turns"]) == 24
-    assert payload["code_sha"] == "18660ef660357f9c288221f4517c9e9e761e4299"
+    assert payload["code_sha"] == CODE
 assert len({payload["dataset_sha256"] for payload in payloads.values()}) == 1
 assert len({payload["instance_id"] for payload in payloads.values()}) == 1
-assert len({tuple(turn["prompt_sha256"] for turn in payload["turns"]) for payload in payloads.values()}) == 1
-assert len({tuple(turn["prompt_tokens"] for turn in payload["turns"]) for payload in payloads.values()}) == 1
+assert (
+    len(
+        {
+            tuple(turn["prompt_sha256"] for turn in payload["turns"])
+            for payload in payloads.values()
+        }
+    )
+    == 1
+)
+assert (
+    len(
+        {
+            tuple(turn["prompt_tokens"] for turn in payload["turns"])
+            for payload in payloads.values()
+        }
+    )
+    == 1
+)
 
 
 def metrics(payload):
-    accepted = sum(turn["spec_metrics"].get("vllm:spec_decode_num_accepted_tokens", 0) for turn in payload["turns"])
-    drafts = sum(turn["spec_metrics"].get("vllm:spec_decode_num_drafts", 0) for turn in payload["turns"])
+    accepted = sum(
+        turn["spec_metrics"].get("vllm:spec_decode_num_accepted_tokens", 0)
+        for turn in payload["turns"]
+    )
+    drafts = sum(
+        turn["spec_metrics"].get("vllm:spec_decode_num_drafts", 0)
+        for turn in payload["turns"]
+    )
     return {
         "seconds": payload["total_seconds"],
         "tokens": payload["total_output_tokens"],
@@ -45,7 +73,9 @@ lines = [
 ]
 for mode in MODES:
     value = values[mode]
-    lines.append(f"| {mode.upper()} | {value['tokens']} | {value['seconds']:.3f} | {value['tps']:.2f} | {value['al']:.3f} |")
+    lines.append(
+        f"| {mode.upper()} | {value['tokens']} | {value['seconds']:.3f} | {value['tps']:.2f} | {value['al']:.3f} |"
+    )
 lines.extend(
     [
         "",
@@ -64,7 +94,10 @@ for turn in range(24):
     prompt_tokens = payloads["n"]["turns"][turn]["prompt_tokens"]
     lines.append(
         f"| {turn} | {prompt_tokens} | "
-        + " | ".join(f"{payloads[mode]['turns'][turn]['output_tokens_per_second']:.2f}" for mode in MODES)
+        + " | ".join(
+            f"{payloads[mode]['turns'][turn]['output_tokens_per_second']:.2f}"
+            for mode in MODES
+        )
         + " |"
     )
 lines.append("")
