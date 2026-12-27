@@ -7,6 +7,7 @@ import torch
 from tests.v1.spec_decode.test_suffix_speculator import _make, _propose, _set
 from vllm.platforms import current_platform
 from vllm.v1.worker.gpu.spec_decode.hybrid.speculator import (
+    _hybrid_invalidate_kernel,
     _hybrid_observe_kernel,
     _hybrid_route_publish_kernel,
 )
@@ -381,6 +382,15 @@ def test_splice_small_k_clears_stale_candidate(k, prefix):
     assert output[0].cpu().tolist() == [100, 1000]
     assert state[0][2].item()
     assert state[1][2].item() == 3
+
+
+def test_splice_zero_k_invalidates_only_current_slots():
+    last_valid = torch.ones(4, dtype=torch.int32, device=DEVICE)
+    idx_mapping = torch.tensor([0, 2], dtype=torch.int64, device=DEVICE)
+
+    _hybrid_invalidate_kernel[(2,)](last_valid, idx_mapping)
+
+    assert last_valid.cpu().tolist() == [0, 1, 0, 1]
 
 
 def run_suffix_query(

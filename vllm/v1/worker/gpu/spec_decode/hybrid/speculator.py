@@ -164,6 +164,12 @@ def _hybrid_observe_kernel(
     tl.store(last_valid_ptr + req, 0)
 
 
+@triton.jit
+def _hybrid_invalidate_kernel(last_valid_ptr, idx_mapping_ptr):
+    req = tl.load(idx_mapping_ptr + tl.program_id(0))
+    tl.store(last_valid_ptr + req, 0)
+
+
 class SuffixSplice:
     def __init__(
         self,
@@ -320,7 +326,9 @@ class SuffixSplice:
         k: int,
     ) -> torch.Tensor:
         if k == 0:
-            self.last_valid[input_batch.idx_mapping] = 0
+            _hybrid_invalidate_kernel[(input_batch.num_reqs,)](
+                self.last_valid, input_batch.idx_mapping
+            )
             return model_drafts
         if k <= self.prefix_len:
             return self._publish(
