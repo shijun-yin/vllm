@@ -1,4 +1,4 @@
-# Validation status — 18660ef660
+# Validation status — 940cfe549 (production-identical to 18660ef660)
 
 ## Completed
 
@@ -17,19 +17,44 @@
 
 ## Patch
 
-- Target: `18660ef660357f9c288221f4517c9e9e761e4299`
-- Target tree: `3eceda6b3562ac991571ec4176f3f0d126a32909`
-- Patch SHA-256: `1f4b241ed430517d2fed881a33903596ab55d25211f06c4059b994a4cb7c80b0`
+- Target: `940cfe54905d442f1cdc08ce6b744886f5ba9ab5`
+- Target tree: `eea411baad142c0ea8cc4dd55fcfd8caac189189`
+- Patch SHA-256: `5de3115aeaf2449636f131da8513ad2fdf79ac625f4937fdf1f64efc020dcd12`
 - Applying the patch to clean `fcdb8ddb8c` produces exactly the target tree.
-- Full diff: 25 changed files, 3728 insertions, and 183 deletions.
+- Full diff: 24 changed files, 2404 insertions, and 168 deletions. Production code is unchanged from the measured `18660ef660`.
+- Candidate regression: four upstream distribution tests collected; `29 passed, 785 deselected in 14.00s` for configuration and `58 passed in 18.12s` for kernels.
+
+## Current H20 rerun — completed
+
+- The rerun uses `18660ef660357f9c288221f4517c9e9e761e4299` with an explicit `PYTHONPATH` and a resolved-path assertion for the final worktree. An interrupted earlier attempt that imported `vllm-h20` is not evidence.
+- Final-source configuration: `29 passed, 785 deselected in 13.56s`; kernels: `58 passed in 20.68s`. Raw logs: `h20_results/p36-final-config.log` and `h20_results/p36-final-kernels.log`.
+- Standard DFlash and string-stop E2E: `2 passed, 12 deselected in 179.02s`. Raw log: `h20_results/p36-final-qwen-splice-e2e.log`.
+- The single 13-scenario sampling invocation completed with `9 passed, 4 failed` in 1615.66 seconds. K3, random K15, and shutdown passed. All four fixed-prompt K15 cases failed before distribution checking because `corpus_observed` was zero; no numerical or output assertion failed in this invocation. The earlier staged passes remain historical evidence and do not make the current invocation green.
+- Current random K15 native/target rejected-after pairs are 319/319, 319/319, 166/166, and 166/166 for default sync/default async/BI sync/BI async, with intervals 0/0/0/1. All four strict random rejected-after intersections remain empty. Raw log: `h20_results/p36-final-sampling.log`.
+- MTP, DFlash2 single-request, and DFlash2 double-request each pass in isolated final-source processes: 149.30s, 136.09s, and 179.25s respectively. Raw logs are `h20_results/p36-final-mtp-e2e.log`, `p36-final-dflash2-b1-e2e.log`, and `p36-final-dflash2-b2-e2e.log`. A duplicate-orchestrator attempt caused two concurrent pytest instances and ended with failures/a teardown segfault; that invalid run is retained as `p36-final-extra-splice-e2e.log` and is not counted as a product failure or a pass.
+- The fresh Qwen N/L/S matrix completed 24/24 results and 216 waves with Python 3.14.4, torch 2.14.0+cu132, the final resolved source path, and the standard CUDA test requirements. `PERFORMANCE.md` regenerates byte-identically; its SHA-256 is `fcda1ec5afb07b3c6953fc36aa34ba549c80ddee3197b5e59905cc9bc658659c`. Hot S/L and S/N each have 22/24 positive pairs, and 8/9 mean S/N groups are positive; B8 Coding is the only negative mean group at -4.71%. Raw artifacts: `pr-performance-h20-18660/`.
+- A separate instrumented B8 Coding seed-291000 profile is archived in `h20-b8-coding-profile-18660/`. In that diagnostic run, N/L/S execute-model calls were 310/324/351, execute-model device time was 3204.9/3328.3/3576.9 ms, and inter-step gaps were 3567.1/3716.1/3983.3 ms. Direct suffix kernels were only a small part; S versus L added about 42 ms of host postprocessing and 35 ms of native-propose host time. This supports verification-round/scheduling and postprocessing overhead as the explanation for the negative B8 Coding operating point, not suffix-kernel scaling. Instrumentation changes timing and stochastic trajectories, so these values are mechanism evidence only and do not replace the formal matrix.
+- Muse target and assistant files were fully downloaded to the 500 GB `/data` disk and validated against the pinned file tree, including sizes and safetensors headers. The DFlash2 assistant has `dflash_config.block_size=16`. The real-model splice smoke passed with 64 output tokens, accepted length 11.6667, and both local/corpus suffix observations and acceptances. Raw artifacts: `pr-performance-h20-muse-18660/muse-smoke.json` and `muse-smoke.log`.
+- The Muse N/L/S matrix completed 24/24 results and 216 waves at 01:28:46 CST. `PERFORMANCE.md` regenerates byte-identically remotely and in local WSL; SHA-256 is `9df1e9ac48731a132d44a622b32d28c1f80014edf4ebb21ae7077cd97b047ecb`. Only 4/9 hot mean S/N groups are positive, with hot S/L 11/24 and S/N 10/24. Blazedit regresses at every measured batch size; RAG improves at B8/B16. These results are disclosed in full in `pr-performance-h20-muse-18660/PERFORMANCE.md` and do not support cross-model generalization.
+- A separate local Qwen full-dataset run completed 27/27 results with no explicit request/engine seed, no shuffle, and one cold wave per unique prompt. It covers 21 Blazedit, 70 Coding, and 63 RAG prompts. Blazedit S/N is +13.36%/+17.54%/+6.93% at B4/B8/B16; Coding is -1.42%/+1.04%/-1.47%; RAG is +2.11%/+0.34%/+0.45%. Strict request/manifest validation and report generation passed. See `pr-performance-full-noseed-qwen-18660/PERFORMANCE.md`.
+- A complete 24-turn `django-money` SWE-agent trace passed N/L/S replay with matching prompts, no seed, and prefix caching. N/L/S throughput was 110.72/118.56/120.47 tok/s and AL was 1.875/2.097/2.235; S/N was +8.82%. This is a single-trace result, not a general agent-workload claim. See `agent-trace-qwen-18660/PERFORMANCE.md`.
 
 ## Remaining human work
 
-No upstream PR has been created. The human submitter must review every changed line and rerun relevant tests as required by vLLM policy. H20 and the `80c92491a3` N/L/S matrix remain historical/reference evidence and are labeled accordingly. A final H20 run is planned at `18660ef660`; see `H20_FINAL_VALIDATION_PLAN.md`. Qwen completes first; Muse resumes its previously incomplete download in parallel and starts testing only after Qwen and full-weight verification complete. No current-H20 result is claimed before that run completes.
+No upstream PR has been created. Formal target `940cfe549` is present locally and on H20, but pushing it requires the user's GitHub credentials; the noninteractive push attempt failed without authentication. The human submitter must review every changed line, push the branch, and rerun relevant tests as required by vLLM policy. Both final H20 Qwen and Muse matrices are complete at `18660ef660`; the RTX `80c92491a3` matrix and earlier H20 results remain historical/reference evidence and are labeled accordingly. The extended H20 sampling invocation has four fixed-prompt coverage failures and is not described as green. Formal target `940cfe549` separates those extended statistical experiments from deterministic engineering regression while preserving all records. Muse's mixed and negative performance results are disclosed in full.
 
 ## Evidence
 
 - `H20_FINAL_VALIDATION_PLAN.md`
+- `H20_RUN_MANIFEST_18660.md`
+- `pr-performance-h20-18660/PERFORMANCE.md`
+- `h20_results/p36-final-config.log`
+- `h20_results/p36-final-kernels.log`
+- `h20_results/p36-final-qwen-splice-e2e.log`
+- `h20_results/p36-final-sampling.log`
+- `h20_results/p36-final-mtp-e2e.log`
+- `h20_results/p36-final-dflash2-b1-e2e.log`
+- `h20_results/p36-final-dflash2-b2-e2e.log`
 - `h20_results/p27-a-fix-before.log`
 - `h20_results/p27-sampling-cpu-checks.log`
 - `h20_results/p27-dflash2-cpu-checks.log`

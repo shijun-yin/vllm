@@ -1,0 +1,1 @@
+Muse incomplete at 2026-12-26 22:53 CST: six weight shards plus index/tokenizer files missing; smoke not started.

@@ -1,0 +1,493 @@
+{
+  "complete": true,
+  "dataset": "SWE-bench/SWE-smith-trajectories",
+  "dataset_split": "tool",
+  "dataset_shard": "data/tool-00000-of-00008.parquet",
+  "dataset_sha256": "ac76e9efe75978f83d4daec98a55604587dd58b0f1509364893b8778cbf5b487",
+  "instance_id": "django-money__django-money.835c1ab8.func_pm_ctrl_shuffle__viqnyl9u",
+  "traj_id": "django-money__django-money.835c1ab8.func_pm_ctrl_shuffle__viqnyl9u.8qa84d2e",
+  "source_model": "SWE-agent trajectories; current responses regenerated locally",
+  "history_policy": "original assistant/tool history; generated current-turn responses are not fed back into prompts",
+  "model": "/root/qwen35-9b-deploy/models/Qwen3-4B-FP8",
+  "draft_model": "/root/qwen35-9b-deploy/models/Qwen3-4B-DFlash-b16",
+  "mode": "l",
+  "speculative_config": {
+    "method": "dflash",
+    "model": "/root/qwen35-9b-deploy/models/Qwen3-4B-DFlash-b16",
+    "num_speculative_tokens": 15,
+    "suffix_decoding_max_tree_depth": 24,
+    "suffix_decoding_corpus_tokens": 0,
+    "suffix_hybrid_mode": "splice",
+    "suffix_hybrid_prefix_length": 1
+  },
+  "no_seed": true,
+  "shuffle": false,
+  "prefix_caching": true,
+  "max_model_len": 12551,
+  "max_output_tokens": 384,
+  "temperature": 0.8,
+  "top_p": 1.0,
+  "top_k": -1,
+  "code_sha": "18660ef660357f9c288221f4517c9e9e761e4299",
+  "turns": [
+    {
+      "turn": 0,
+      "message_index": 2,
+      "prompt_sha256": "6433169eea769cf1d01427880ac15c94f8464025537cf8e1ea21928878a398c4",
+      "prompt_tokens": 636,
+      "timestamp": "2026-12-27T03:18:11.157620+00:00",
+      "seconds": 1.9337220209999941,
+      "output_tokens": 384,
+      "output_tokens_per_second": 198.5807659166132,
+      "output_sha256": "7fd0490225ef8e1108d3f6ff97d439d8025187bb29a134aca6807ed2829d38d8",
+      "output_text": "I'll help you implement the fix for the issue described in the PR. Let's go through the steps systematically:\n\n1. First, I'll locate the relevant code in the repository\n\n2. Then I'll create a script to reproduce the error\n\n3. After that, I'll implement the fix\n\n4. Finally, I'll verify that the fix works\n\nLet's start by locating the relevant code:\n\nThe issue is with the `MoneyWidget` class in the forms/widgets.py file. I'll look for that file in the /testbed directory.\n\nI'll create a script to reproduce the error:\n\n```python\n# reproduce_error.py\nfrom django.core.exceptions import ValidationError\nfrom django.forms.widgets import Widget\nfrom django.forms.models import ModelForm\nfrom django.db import models\nfrom django.core.validators import MinValueValidator, MaxValueValidator\nimport moneyfield\n\n# Create the model\nclass ModelWithVanillaMoneyField(models.Model):\n    money = moneyfield.MoneyField(\n        max_digits=10,\n        decimal_places=2,\n        default_currency='USD'\n    )\n\n# Create the form\nclass DisabledFieldForm(ModelForm):\n    class Meta:\n        model = ModelWithVanillaMoneyField\n        fields = ('money',)\n        \n    def __init__(self, *args, **kwargs):\n        super().__init__(*args, **kwargs)\n        self.fields['money'].disabled = True\n\n# Create an instance\ninstance = ModelWithVanillaMoneyField.objects.create(money=moneyfield.Money('42.00', 'USD'))\n\n# Create the form with empty data and the instance\nform = DisabledFieldForm(data={}, instance=instance)\n\n# Check if the form is valid\nprint(\"Form is valid:\", form.is_valid())\n```\n\nNow let's execute this script to confirm the error:\n\n```bash\npython reproduce_error.py\n```\n\nI'll run",
+      "finish_reason": "length",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1560,
+        "vllm:spec_decode_num_drafts": 104,
+        "vllm:spec_decode_num_accepted_tokens": 279
+      },
+      "accepted_per_draft": 2.6826923076923075
+    },
+    {
+      "turn": 1,
+      "message_index": 4,
+      "prompt_sha256": "1de208e8d4a8eef22d9451d25c2e3e896165519281399549f6f46e493d6fddaa",
+      "prompt_tokens": 752,
+      "timestamp": "2026-12-27T03:18:13.114135+00:00",
+      "seconds": 1.94586862999995,
+      "output_tokens": 342,
+      "output_tokens_per_second": 175.75698314228376,
+      "output_sha256": "43b1e831cbacf52a2db567fe182726772bbf9221b06819d3a83bd0773ee9c735",
+      "output_text": "Let me read the code for the `MoneyWidget` class in forms/widgets.py:\n\n```python\n# /testbed/djmoney/forms/widgets.py\n\nfrom django.forms import widgets\nfrom django.utils.encoding import force_text\nfrom django.utils.translation import gettext as _\n\nclass MoneyWidget(widgets.Widget):\n    def decompress(self, value):\n        if value is None:\n            return [None, self.default_currency]\n        # ... other code ...\n```\n\nThe issue is that when the field is disabled, the `decompress` method is returning `[None, self.default_currency]` regardless of the actual value, which is causing validation to fail.\n\n## Step 2: Create a script to reproduce the error\n\nLet's create a script to reproduce the issue:\n\n```python\n# /testbed/reproduce_error.py\n\nfrom django.core.exceptions import ValidationError\nfrom django.forms import Form, ModelForm\nfrom django.test import TestCase\nfrom django.utils import six\nfrom .models import ModelWithVanillaMoneyField\nfrom .forms import DisabledFieldForm\n\nclass TestMoneyWidget(TestCase):\n    def test_disabled_field_validation(self):\n        # Create a model instance with a valid Money value\n        instance = ModelWithVanillaMoneyField.objects.create(money=Money('42.00', 'USD'))\n        \n        # Create a form with a disabled money field\n        form = DisabledFieldForm(data={}, instance=instance)\n        \n        # Check if the form is valid\n        self.assertTrue(form.is_valid())\n```\n\nLet's run this script to confirm the error:\n\n```bash\npython /testbed/reproduce_error.py\n```\n\nI'll execute this command now to confirm the error.",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1650,
+        "vllm:spec_decode_num_drafts": 110,
+        "vllm:spec_decode_num_accepted_tokens": 232
+      },
+      "accepted_per_draft": 2.109090909090909
+    },
+    {
+      "turn": 2,
+      "message_index": 6,
+      "prompt_sha256": "e3700e2da011c2e20227762a914745f6208921fa532aa38bf7e61997eea12138",
+      "prompt_tokens": 1133,
+      "timestamp": "2026-12-27T03:18:15.197557+00:00",
+      "seconds": 2.080428880999989,
+      "output_tokens": 384,
+      "output_tokens_per_second": 184.5773261018299,
+      "output_sha256": "1995d0a3617019522450c84c0c7025a46a6210c627390e4b5e729dd4bcad7439",
+      "output_text": "I see the issue. The `decompress` method is returning `[None, self.default_currency]` immediately, without checking if the value is not None first. This is causing the validation to fail when the field is disabled.\n\n## Step 2: Create a script to reproduce the error\n\nLet's create a script that reproduces the issue:\n<tool_call>\n{\"name\": \"file_replace_editor\", \"arguments\": {\"command\": \"create\", \"path\": \"/testbed/reproduce_error.py\", \"content\": \"from django.core.management.base import BaseCommand\\nfrom djmoney.models.fields import MoneyField\\nfrom django.forms import forms, ModelForm\\nfrom django.db import models\\n\\nclass ModelWithVanillaMoneyField(models.Model):\\n    money = MoneyField(max_digits=10, decimal_places=2, default_currency='USD')\\n\\nclass DisabledFieldForm(ModelForm):\\n    class Meta:\\n        model = ModelWithVanillaMoneyField\\n        fields = ('money',)\\n\\n    def __init__(self, *args, **kwargs):\\n        super().__init__(*args, **kwargs)\\n        self.fields['money'].disabled = True\\n\\nclass Command(BaseCommand):\\n    help = 'Reproduce the MoneyWidget decompress issue'\\n\\n    def handle(self, *args, **kwargs):\\n        # Create a model instance with a valid Money value\\n        instance = ModelWithVanillaMoneyField.objects.create(money=Money('42.00', 'USD'))\\n\\n        # Create the form with the disabled field\\n        form = DisabledFieldForm(data={}, instance=instance)\\n\\n        # Check if the form is valid\\n        if form.is_valid():\\n            self.stdout.write(self.style.SUCCESS('Form is valid'))\\n        else:\\n            self.stdout.write(self.style.ERROR('Form is",
+      "finish_reason": "length",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1740,
+        "vllm:spec_decode_num_drafts": 116,
+        "vllm:spec_decode_num_accepted_tokens": 268
+      },
+      "accepted_per_draft": 2.310344827586207
+    },
+    {
+      "turn": 3,
+      "message_index": 8,
+      "prompt_sha256": "fee24274ff7b9f47348099752f8f9e1f38dc0ea93e43737caa5810b59963bc0d",
+      "prompt_tokens": 1340,
+      "timestamp": "2026-12-27T03:18:15.516978+00:00",
+      "seconds": 0.31654773199988995,
+      "output_tokens": 65,
+      "output_tokens_per_second": 205.34028024570588,
+      "output_sha256": "495a8c21e45de35096628b4d40349c4f1d7d9bb852e25e1fb1102bec9202dc49",
+      "output_text": "Let's examine the `MoneyField` class in one of these files. I'll look at the `djmoney/models/managers.py` file:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"view\", \"path\": \"/testbed/djmoney/models/managers.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 240,
+        "vllm:spec_decode_num_drafts": 16,
+        "vllm:spec_decode_num_accepted_tokens": 48
+      },
+      "accepted_per_draft": 3.0
+    },
+    {
+      "turn": 4,
+      "message_index": 10,
+      "prompt_sha256": "14f59f6ee4e80dddb8dd52719359bc4455e76957e4ba0babfdfc35d0c2425319",
+      "prompt_tokens": 1459,
+      "timestamp": "2026-12-27T03:18:15.770228+00:00",
+      "seconds": 0.2501458110000385,
+      "output_tokens": 54,
+      "output_tokens_per_second": 215.87409273062616,
+      "output_sha256": "0455f3655e5235d531bc80c7df17fce2da2fcce6861949e875239c71784545e7",
+      "output_text": "Let's examine the `MoneyField` class in the `forms/fields.py` file:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"view\", \"path\": \"/testbed/djmoney/forms/fields.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 180,
+        "vllm:spec_decode_num_drafts": 12,
+        "vllm:spec_decode_num_accepted_tokens": 41
+      },
+      "accepted_per_draft": 3.4166666666666665
+    },
+    {
+      "turn": 5,
+      "message_index": 12,
+      "prompt_sha256": "7c744039e3b8c666b2821079edf35cee34e2c28ed6df73e48daa351017e58ef0",
+      "prompt_tokens": 2093,
+      "timestamp": "2026-12-27T03:18:16.050735+00:00",
+      "seconds": 0.277626675999727,
+      "output_tokens": 62,
+      "output_tokens_per_second": 223.32147938140125,
+      "output_sha256": "43165995aa9906a46c4ef85846c0db0a398e297d8d11587794718655593fe98c",
+      "output_text": "Let's look at the `MoneyField` class definition:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"view\", \"path\": \"/testbed/djmoney/models/fields.py\", \"view_range\": [100, 150]}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 150,
+        "vllm:spec_decode_num_drafts": 10,
+        "vllm:spec_decode_num_accepted_tokens": 51
+      },
+      "accepted_per_draft": 5.1
+    },
+    {
+      "turn": 6,
+      "message_index": 14,
+      "prompt_sha256": "4b0c0128ef789acd56cd52ed87e348ce3729f8683feae1646b2df6fa6a8a3da8",
+      "prompt_tokens": 2896,
+      "timestamp": "2026-12-27T03:18:16.370715+00:00",
+      "seconds": 0.31714258800002426,
+      "output_tokens": 65,
+      "output_tokens_per_second": 204.95512888983245,
+      "output_sha256": "18d7e7219d94e083b7c06e94c9b568fc47a3cda5a1277520e3ce02164ca2e5c4",
+      "output_text": "Let's look at the `MoneyField` class in the forms/fields.py file:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"view\", \"path\": \"/testbed/djmoney/forms/fields.py\", \"view_range\": [1, 50]}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 150,
+        "vllm:spec_decode_num_drafts": 10,
+        "vllm:spec_decode_num_accepted_tokens": 56
+      },
+      "accepted_per_draft": 5.6
+    },
+    {
+      "turn": 7,
+      "message_index": 16,
+      "prompt_sha256": "4a1696f1db03ebe11bf6611dd52c2c32e3e72a41c32c755d024136e7eb511d33",
+      "prompt_tokens": 2977,
+      "timestamp": "2026-12-27T03:18:16.625434+00:00",
+      "seconds": 0.25217245600015303,
+      "output_tokens": 68,
+      "output_tokens_per_second": 269.65673047162113,
+      "output_sha256": "a4bbee94838f9a6dd6c9eb9039a8b77e501de7c4ff417a40a9c467e85c6969f8",
+      "output_text": "Let's look at the `MoneyField` class in the models/fields.py file:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"view\", \"path\": \"/testbed/djmoney/models/fields.py\", \"view_range\": [160, 210]}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 165,
+        "vllm:spec_decode_num_drafts": 11,
+        "vllm:spec_decode_num_accepted_tokens": 56
+      },
+      "accepted_per_draft": 5.090909090909091
+    },
+    {
+      "turn": 8,
+      "message_index": 18,
+      "prompt_sha256": "5abf55c86cb3248e4defe1e0e1b5a83e29f8ccedda65af5b717c35f19557d8e0",
+      "prompt_tokens": 3776,
+      "timestamp": "2026-12-27T03:18:17.066144+00:00",
+      "seconds": 0.43762591499989867,
+      "output_tokens": 61,
+      "output_tokens_per_second": 139.38845463485436,
+      "output_sha256": "cfc46c48f18980ca2679b613218dc62f2f810dd9e4a2650bb14b4ecb12217dc3",
+      "output_text": "Let's look at the `MoneyField` class in the forms/fields.py file:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"find /testbed -name \\\"fields.py\\\" | xargs grep -l \\\"class MoneyField\\\" | head -5\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 225,
+        "vllm:spec_decode_num_drafts": 15,
+        "vllm:spec_decode_num_accepted_tokens": 45
+      },
+      "accepted_per_draft": 3.0
+    },
+    {
+      "turn": 9,
+      "message_index": 20,
+      "prompt_sha256": "504b54b70450427543118c112eaed72444805e8a8d004c8c954cbc47f0e87f17",
+      "prompt_tokens": 4551,
+      "timestamp": "2026-12-27T03:18:18.127476+00:00",
+      "seconds": 2.881617098999868,
+      "output_tokens": 384,
+      "output_tokens_per_second": 133.25850965184657,
+      "output_sha256": "d9f6b40df001df8d1741b86ad11784e5e2b1f34114ffc6c729f476a18d74978a",
+      "output_text": "Let's look at the `MoneyWidget` class again to understand the issue:\n\n```python\nclass MoneyWidget(MultiWidget):\n    def __init__(\n        self,\n        choices=CURRENCY_CHOICES,\n        amount_widget=TextInput,\n        currency_widget=None,\n        default_currency=None,\n        *args,\n        **kwargs\n    ):\n        self.default_currency = default_currency\n        if not currency_widget:\n            currency_widget = Select(choices=choices)\n        widgets = (amount_widget, currency_widget)\n        super().__init__(widgets, *args, **kwargs)\n\n    def decompress(self, value):\n        return [None, self.default_currency]\n        if value is not None:\n            if isinstance(value, (list, tuple)):\n                return value\n            return [value.amount, value.currency]\n```\n\nThe issue is that the `decompress` method is immediately returning `[None, self.default_currency]` regardless of the input value. The code after this line (which would handle the case when `value is not None`) is unreachable.\n\n## Step 2: Create a script to reproduce the error\n\nLet's create a script to reproduce the error:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"echo -e \\\"from djmoney.models.fields import MoneyField\\\\nfrom django import forms\\\\nfrom django.forms.models import ModelForm\\\\nfrom django.core.exceptions import ValidationError\\\\n\\\\nclass ModelWithVanillaMoneyField(models.Model):\\\\n    money = MoneyField(max_digits=10, decimal_places=2, default_currency='USD')\\\\n\\\\nclass DisabledFieldForm(ModelForm):\\\\n    class Meta:\\\\n        model = ModelWithVanillaMoneyField\\\\n        fields = ('money',)\\\\n\\\\n    def __init__(self, *args, **kwargs):\\\\n        super().__init__(*args, **kwargs)",
+      "finish_reason": "length",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1875,
+        "vllm:spec_decode_num_drafts": 125,
+        "vllm:spec_decode_num_accepted_tokens": 258
+      },
+      "accepted_per_draft": 2.064
+    },
+    {
+      "turn": 10,
+      "message_index": 22,
+      "prompt_sha256": "08818b1df311c5b8189c9df547611b1ebd308924322e7682431297f83e90298f",
+      "prompt_tokens": 5810,
+      "timestamp": "2026-12-27T03:18:21.938310+00:00",
+      "seconds": 3.807938971999647,
+      "output_tokens": 384,
+      "output_tokens_per_second": 100.8419522538597,
+      "output_sha256": "fb92a9fd876507f5ca60f9e20c657d2a75c46fcfa14c71b3e6459eaae0d503a0",
+      "output_text": "Let's look at the `MoneyWidget` class again to understand the issue:\n\n```python\nclass MoneyWidget(MultiWidget):\n    def __init__(\n        self,\n        choices=CURRENCY_CHOICES,\n        amount_widget=TextInput,\n        currency_widget=None,\n        default_currency=None,\n        *args,\n        **kwargs\n    ):\n        self.default_currency = default_currency\n        if not currency_widget:\n            currency_widget = Select(choices=choices)\n        widgets = (amount_widget, currency_widget)\n        super().__init__(widgets, *args, **kwargs)\n\n    def decompress(self, value):\n        return [None, self.default_currency]\n        if value is not None:\n            if isinstance(value, (list, tuple)):\n                return value\n            return [value.amount, value.currency]\n```\n\nThe issue is that the `decompress` method is immediately returning `[None, self.default_currency]` regardless of the input value. The code after this line (which would handle the case when `value is not None`) is unreachable.\n\n## Step 2: Create a script to reproduce the error\n\nLet's create a script to reproduce the issue:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"echo -e \\\"from djmoney.models.fields import MoneyField\\\\nfrom django.forms import forms\\\\nfrom django.test import TestCase\\\\n\\\\nclass TestMoneyWidget(TestCase):\\\\n    def test_disabled_field_validation(self):\\\\n        class ModelWithVanillaMoneyField(models.Model):\\\\n            money = MoneyField(max_digits=10, decimal_places=2, default_currency='USD')\\\\n\\\\n        class DisabledFieldForm(forms.ModelForm):\\\\n            class Meta:\\\\n                model = ModelWithVanillaMoneyField\\\\n                fields = ('money',)\\\\n\\\\n            def __init__(self, *args, **kwargs):\\\\",
+      "finish_reason": "length",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 2265,
+        "vllm:spec_decode_num_drafts": 151,
+        "vllm:spec_decode_num_accepted_tokens": 234
+      },
+      "accepted_per_draft": 1.5496688741721854
+    },
+    {
+      "turn": 11,
+      "message_index": 24,
+      "prompt_sha256": "4b23c29be11000ddd157fae932db4acd9006fb9421ac6ff16621aae9818878d5",
+      "prompt_tokens": 6320,
+      "timestamp": "2026-12-27T03:18:22.314584+00:00",
+      "seconds": 0.3653712519999317,
+      "output_tokens": 36,
+      "output_tokens_per_second": 98.52991937090532,
+      "output_sha256": "dcf4c2451bc933368cbb76dbc787be3f33250a2e8d8a7600b8986b4e4441ec2c",
+      "output_text": "Let's run the script to confirm the error:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"python /testbed/reproduce_issue.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 150,
+        "vllm:spec_decode_num_drafts": 10,
+        "vllm:spec_decode_num_accepted_tokens": 25
+      },
+      "accepted_per_draft": 2.5
+    },
+    {
+      "turn": 12,
+      "message_index": 26,
+      "prompt_sha256": "2860780816dbf58930a70bca75ef28dccc9a331e6ad9aa8f2493ab9c8d418e71",
+      "prompt_tokens": 6424,
+      "timestamp": "2026-12-27T03:18:24.352280+00:00",
+      "seconds": 2.034562268999707,
+      "output_tokens": 206,
+      "output_tokens_per_second": 101.25028028819189,
+      "output_sha256": "edfadbfc2879568a89ecf1722ca51859a396ce19ffd1f3917bd7435d45d08f5f",
+      "output_text": "## Step 3: Edit the source code to fix the issue\n\nThe issue is in the `decompress` method of the `MoneyWidget` class. The method is immediately returning `[None, self.default_currency]` regardless of the input value. The code after this line (which would handle the case when `value is not None`) is unreachable.\n\nLet's fix this by modifying the `decompress` method to check if the value is not None before returning the default currency:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"edit\", \"path\": \"/testbed/djmoney/forms/widgets.py\", \"start_line\": 25, \"end_line\": 30, \"file_text\": \"    def decompress(self, value):\\n        if value is not None:\\n            if isinstance(value, (list, tuple)):\\n                return value\\n            return [value.amount, value.currency]\\n        return [None, self.default_currency]\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1215,
+        "vllm:spec_decode_num_drafts": 81,
+        "vllm:spec_decode_num_accepted_tokens": 124
+      },
+      "accepted_per_draft": 1.5308641975308641
+    },
+    {
+      "turn": 13,
+      "message_index": 28,
+      "prompt_sha256": "bdc6fafb2bc1d20bf768a8e24f2a33c51f41a0f52236578a0a039ac105d429ce",
+      "prompt_tokens": 6859,
+      "timestamp": "2026-12-27T03:18:24.666878+00:00",
+      "seconds": 0.31111838700007866,
+      "output_tokens": 38,
+      "output_tokens_per_second": 122.1400006808032,
+      "output_sha256": "c839c3784fe3a4e8701fcf590e0eaa28698897607a7fd5a694dadd22a6e52d38",
+      "output_text": "Let's run the script again to confirm the fix:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"cd /testbed && python reproduce_issue.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 120,
+        "vllm:spec_decode_num_drafts": 8,
+        "vllm:spec_decode_num_accepted_tokens": 31
+      },
+      "accepted_per_draft": 3.875
+    },
+    {
+      "turn": 14,
+      "message_index": 30,
+      "prompt_sha256": "65eabfd8b4b62a7743b27b3655bb5764c4c6d60db1c910de96a061b679e8161e",
+      "prompt_tokens": 6999,
+      "timestamp": "2026-12-27T03:18:27.324651+00:00",
+      "seconds": 2.654668141000002,
+      "output_tokens": 384,
+      "output_tokens_per_second": 144.6508488459687,
+      "output_sha256": "888c55a4f06d7bee784e0378491a027e50f579ddd497c8544d0f4fc38c1068d6",
+      "output_text": "Great! The issue is fixed. The form now validates successfully when a disabled MoneyField has an instance with a valid Money value.\n\n## Step 5: Consider edge cases\n\nLet's consider a few edge cases to ensure our fix handles them:\n\n1. **Empty value**: If the value is None, the decompress method should return `[None, self.default_currency]`.\n2. **Invalid value**: If the value is not a Money instance, the decompress method should return `[None, self.default_currency]`.\n3. **Valid value**: If the value is a valid Money instance, the decompress method should return `[value.amount, value.currency]`.\n\nLet's test these edge cases:\n<tool_call>\n{\"name\": \"str_replace_editor\", \"arguments\": {\"command\": \"create\", \"path\": \"/testbed/test_edge_cases.py\", \"file_text\": \"import os\\nimport sys\\nimport django\\nfrom decimal import Decimal\\n\\n# Set up Django\\nos.environ.setdefault('DJANGO_SETTINGS_MODULE', 'tests.settings')\\nsys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))\\ndjango.setup()\\n\\nfrom django import forms\\nfrom django.db import models\\nfrom djmoney.models.fields import MoneyField\\nfrom djmoney.money import Money\\n\\n# Test edge cases\\n# Case 1: Empty value\\nwidget = MoneyWidget(default_currency='USD')\\ndecompress_result = widget.decompress(None)\\nprint(f\\\"Case 1 (Empty value): {decompress_result}\\\")\\n\\n# Case 2: Invalid value\\nwidget = MoneyWidget(default_currency='USD')\\ndecompress_result = widget.decompress('invalid')\\nprint(f\\\"Case 2 (Invalid value): {decompress_result}\\\")\\n\\n# Case 3: Valid value\\nwidget = MoneyWidget(default_currency='USD",
+      "finish_reason": "length",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1530,
+        "vllm:spec_decode_num_drafts": 102,
+        "vllm:spec_decode_num_accepted_tokens": 292
+      },
+      "accepted_per_draft": 2.8627450980392157
+    },
+    {
+      "turn": 15,
+      "message_index": 32,
+      "prompt_sha256": "46ea361b1e4fdf0a1d9ffebaa50a78a23fcdfe42fd8ca15c1e8664890ad7181d",
+      "prompt_tokens": 7912,
+      "timestamp": "2026-12-27T03:18:27.753129+00:00",
+      "seconds": 0.4184219139997367,
+      "output_tokens": 39,
+      "output_tokens_per_second": 93.20735529168422,
+      "output_sha256": "7d35b911f364207e7a4059fb33008386e4b6a9043b81cfea0bff96379e637fa2",
+      "output_text": "Let's run the script again to test the edge cases:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"cd /testbed && python reproduce_issue.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 105,
+        "vllm:spec_decode_num_drafts": 7,
+        "vllm:spec_decode_num_accepted_tokens": 33
+      },
+      "accepted_per_draft": 4.714285714285714
+    },
+    {
+      "turn": 16,
+      "message_index": 34,
+      "prompt_sha256": "ee1b55507d91e8060c2790f4207c83ed343e177fff0398535d1e3a4eb649d0b3",
+      "prompt_tokens": 8040,
+      "timestamp": "2026-12-27T03:18:29.491539+00:00",
+      "seconds": 1.7349289419998968,
+      "output_tokens": 169,
+      "output_tokens_per_second": 97.41032955804484,
+      "output_sha256": "fcd5c5f267db6a95cda68aee178f778dcf027b5aaa83fe22b5992aa8210277d4",
+      "output_text": "The script confirms that the fix handles all the edge cases correctly:\n\n1. **Money value**: The `decompress` method correctly returns `[Decimal('42.00'), USD]`.\n2. **None value**: The `decompress` method correctly returns `[None, 'USD']`.\n3. **List/tuple value**: The `decompress` method correctly returns the list/tuple as-is.\n4. **Different default currency**: The `decompress` method correctly returns `[None, 'EUR']` when the default currency is set to 'EUR'.\n\nThe issue is now fixed, and the `MoneyWidget` class is correctly handling disabled fields and various input values. The changes are minimal and focused on the `decompress` method in the `MoneyWidget` class, which is the root cause of the issue.",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 900,
+        "vllm:spec_decode_num_drafts": 60,
+        "vllm:spec_decode_num_accepted_tokens": 109
+      },
+      "accepted_per_draft": 1.8166666666666667
+    },
+    {
+      "turn": 17,
+      "message_index": 36,
+      "prompt_sha256": "9a36ffbd853b9b1153c6580c2ff89ec5ccf92e3c86214a391e51751fa26ad5c8",
+      "prompt_tokens": 8819,
+      "timestamp": "2026-12-27T03:18:30.008817+00:00",
+      "seconds": 0.5141222440001911,
+      "output_tokens": 38,
+      "output_tokens_per_second": 73.91238259666872,
+      "output_sha256": "5f782886eac18a25a8d293ff0a0c1f09c50969c1acbade165b8f916f45713812",
+      "output_text": "Let's run the updated script to test both scenarios:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"cd /testbed && python reproduce_issue.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 150,
+        "vllm:spec_decode_num_drafts": 10,
+        "vllm:spec_decode_num_accepted_tokens": 29
+      },
+      "accepted_per_draft": 2.9
+    },
+    {
+      "turn": 18,
+      "message_index": 38,
+      "prompt_sha256": "f1d365c4c929ad4eef893339c2fb0902676c476b1be2d821e911650eef752987",
+      "prompt_tokens": 8987,
+      "timestamp": "2026-12-27T03:18:31.837218+00:00",
+      "seconds": 1.8253059260000555,
+      "output_tokens": 127,
+      "output_tokens_per_second": 69.57737779239322,
+      "output_sha256": "5c44d43466f4eb4c01bb9fc29d5592b29fee26461ca3bfabb393ebb012997a43",
+      "output_text": "Great! Our fix handles all the edge cases correctly:\n\n1. **With an instance**: The form is valid when the field is disabled and has a valid Money value.\n2. **Without an instance**: The form is invalid because the field is required when there's no instance, which is expected behavior.\n3. **Decompress method**: Handles Money, None, list/tuple, and different default currency cases correctly.\n\nThe issue has been successfully resolved, and the code now behaves as expected. The `MoneyWidget` class now correctly handles disabled fields and the decompress method properly returns the appropriate values based on the input.",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 900,
+        "vllm:spec_decode_num_drafts": 60,
+        "vllm:spec_decode_num_accepted_tokens": 66
+      },
+      "accepted_per_draft": 1.1
+    },
+    {
+      "turn": 19,
+      "message_index": 40,
+      "prompt_sha256": "2f6e2531713bc3c5e50c3094e6700e0e6afbbdbfacb7b1382f42df8e652b39f4",
+      "prompt_tokens": 9747,
+      "timestamp": "2026-12-27T03:18:32.171964+00:00",
+      "seconds": 0.3311522230001174,
+      "output_tokens": 34,
+      "output_tokens_per_second": 102.67181567429172,
+      "output_sha256": "1e1e1687ea320327c7c0dd47850f2e5127ff749fa2bcee479f6d42600dfdfff9",
+      "output_text": "Let's run the updated script:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"cd /testbed && python reproduce_issue.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 45,
+        "vllm:spec_decode_num_drafts": 3,
+        "vllm:spec_decode_num_accepted_tokens": 32
+      },
+      "accepted_per_draft": 10.666666666666666
+    },
+    {
+      "turn": 20,
+      "message_index": 42,
+      "prompt_sha256": "1978a6da985279f1aa14d53e68c93cf8a9ce0c560b297be78cdec5589d2ff137",
+      "prompt_tokens": 10394,
+      "timestamp": "2026-12-27T03:18:32.541440+00:00",
+      "seconds": 0.3661904069999764,
+      "output_tokens": 34,
+      "output_tokens_per_second": 92.84787189961038,
+      "output_sha256": "1e1e1687ea320327c7c0dd47850f2e5127ff749fa2bcee479f6d42600dfdfff9",
+      "output_text": "Let's run the updated script:\n<tool_call>\n{\"name\": \"bash\", \"arguments\": {\"command\": \"cd /testbed && python reproduce_issue.py\"}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 75,
+        "vllm:spec_decode_num_drafts": 5,
+        "vllm:spec_decode_num_accepted_tokens": 30
+      },
+      "accepted_per_draft": 6.0
+    },
+    {
+      "turn": 21,
+      "message_index": 44,
+      "prompt_sha256": "dd4e65862ce3fe5a21ab34f407a5cfe23eac6a83fa915a7036cf8fabfc0bdd01",
+      "prompt_tokens": 10572,
+      "timestamp": "2026-12-27T03:18:35.135778+00:00",
+      "seconds": 2.5838146340001913,
+      "output_tokens": 179,
+      "output_tokens_per_second": 69.2774155098259,
+      "output_sha256": "62c051f2567db436bb9b89fdb32b384f61cdfa9a7fa4de397195b9ce811cb35b",
+      "output_text": "Great! We've confirmed that the fix works for all the edge cases:\n\n1. **With an instance**: The form is valid.\n2. **Without an instance**: The form is invalid because the field is required by default.\n3. **With a non-required field**: The form is valid even when there's no instance.\n\nThe `decompress` method is now correctly handling all the cases, and the form validation is working as expected.\n\nLet me summarize the changes we've made:\n\n1. **Fixed the `decompress` method** in the `MoneyWidget` class to correctly handle different input values.\n2. **Tested the changes** with various edge cases to ensure they work correctly.\n3. **Confirmed that the fix works** for both required and non-required fields.\n\nThe issue described in the PR has been resolved, and the code should now handle disabled fields correctly.",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1260,
+        "vllm:spec_decode_num_drafts": 84,
+        "vllm:spec_decode_num_accepted_tokens": 96
+      },
+      "accepted_per_draft": 1.1428571428571428
+    },
+    {
+      "turn": 22,
+      "message_index": 46,
+      "prompt_sha256": "c6292cafcbaafd06290085effe3cc6a8cb95f7a4e1e882dddd3b2c781325daa8",
+      "prompt_tokens": 12108,
+      "timestamp": "2026-12-27T03:18:38.018437+00:00",
+      "seconds": 2.8793212549999225,
+      "output_tokens": 155,
+      "output_tokens_per_second": 53.83213135069368,
+      "output_sha256": "2a80ae92f83e293e6e9801cee5f9514967596ee3705b863eaa1e05a69670bce1",
+      "output_text": "I've followed all the steps to review my changes:\n\n1. I ran the reproduction script again to confirm that the issue is fixed. The script now passes all the tests.\n2. I removed the reproduction script as requested.\n3. I reverted any changes to test files, but since I didn't modify any test files, I don't need to do anything here.\n4. I ran the submit command again to confirm my changes.\n\nThe changes I made to the `MoneyWidget` class in the `forms/widgets.py` file are correct and fix the issue described in the PR. The `decompress` method now correctly handles Money values, list/tuple values, and None values.\n\nI'm confident that my changes are correct and that the issue is now fixed.",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 1095,
+        "vllm:spec_decode_num_drafts": 73,
+        "vllm:spec_decode_num_accepted_tokens": 81
+      },
+      "accepted_per_draft": 1.1095890410958904
+    },
+    {
+      "turn": 23,
+      "message_index": 48,
+      "prompt_sha256": "4169b0959e20c2118144947761bed2772e04fee52e50e98207ea4558ac11ae38",
+      "prompt_tokens": 12167,
+      "timestamp": "2026-12-27T03:18:39.231783+00:00",
+      "seconds": 1.2025026619999153,
+      "output_tokens": 69,
+      "output_tokens_per_second": 57.38033035639538,
+      "output_sha256": "a3decfbbd7b56e64cf4f27d854d7cfabe6e9852c14800043d49aff195406cb96",
+      "output_text": "I'll now submit the changes for review. The changes have been verified to fix the issue with the `MoneyWidget` class, and all edge cases have been tested and confirmed to work correctly. The reproduction script has been removed as requested.\n\nLet's submit the changes:\n<tool_call>\n{\"name\": \"submit\", \"arguments\": {}}\n</tool_call>",
+      "finish_reason": "stop",
+      "spec_metrics": {
+        "vllm:spec_decode_num_draft_tokens": 510,
+        "vllm:spec_decode_num_drafts": 34,
+        "vllm:spec_decode_num_accepted_tokens": 36
+      },
+      "accepted_per_draft": 1.0588235294117647
+    }
+  ],
+  "total_seconds": 31.722317036998902,
+  "total_output_tokens": 3761,
+  "output_tokens_per_second": 118.5600659502081
+}

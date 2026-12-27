@@ -29,7 +29,7 @@ Do not claim performance improvement from code simplification before the new mat
 Use the existing SSH key file directly; never print or copy its contents into logs.
 
 ```bash
-H20_HOST=8.130.118.156
+H20_HOST=8.130.81.166
 SSH_KEY=/path/to/_vllm_test1.pem
 ssh -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
   -o ConnectTimeout=15 root@$H20_HOST '
@@ -37,22 +37,23 @@ ssh -i "$SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \
     nvidia-smi --query-gpu=name,memory.total,memory.used,driver_version --format=csv,noheader
     nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader
     df -h /data /root
-    ls /data/root/qwen35-9b-deploy/models
+    readlink -f /root/qwen35-9b-deploy/models
+    ls /root/qwen35-9b-deploy/models
   '
 ```
 
 Stop if authentication fails, the GPU is occupied, weights are incomplete, or the expected models are absent. Do not wait indefinitely for downloads or another user's GPU.
 
-The previous environment root was `/data/root/qwen35-9b-deploy`; verify it rather than assuming it exists.
+The environment root is `/root/qwen35-9b-deploy`. Following the user's storage confirmation, its `models` symlink resolves to `/data/qwen35-9b-deploy/models` on the 500 GB disk. The earlier `/mnt/old-root` copy was on the 100 GB old disk: all experiment models were copied to `/data`, compared with `diff -qr`, the symlink was atomically switched, and the old model copies were removed. Model downloads must retain the `/data` layout. Verify the real path and free space rather than assuming a disk size from the instance description.
 
 ## Code preparation
 
 Use a new detached worktree so existing experiments remain untouched.
 
 ```bash
-ROOT=/data/root/qwen35-9b-deploy
+ROOT=/root/qwen35-9b-deploy
 SOURCE=$ROOT/vllm-pr-main
-FINAL=$ROOT/vllm-h20-final-18660
+FINAL=$ROOT/vllm-final-18660
 git -C "$SOURCE" status --porcelain
 git -C "$SOURCE" fetch https://github.com/shijun-yin/vllm.git pr/suffix-splice-main
 git -C "$SOURCE" worktree add --detach "$FINAL" 18660ef660357f9c288221f4517c9e9e761e4299
@@ -66,6 +67,8 @@ PERF_PY=${PERF_PY:-$ROOT/.venv-py314/bin/python}
 ```
 
 The current patch SHA-256 is `1f4b241ed430517d2fed881a33903596ab55d25211f06c4059b994a4cb7c80b0`. If applying the patch instead of using the branch, independently verify the target tree is `3eceda6b3562ac991571ec4176f3f0d126a32909`.
+
+For every test and benchmark process, set `PYTHONPATH="$FINAL"` and assert `Path(vllm.__file__).resolve() == Path("$FINAL/vllm/__init__.py")`. The pre-existing `.venv-h20` initially resolved to the old `vllm-h20` source tree; its interrupted run is invalid and must not be cited. `vllm-pr-main` is a symlink to the final worktree for the benchmark manifest. Test-only Hub IDs may be replaced with the identical downloaded local model directories during offline E2E execution, but both edited test files must be restored and `git status --porcelain` must be empty before performance collection.
 
 Copy the current collection scripts from the result branch rather than reusing older local experiment scripts. Required files are `run_nls_matrix.sh`, `benchmark_manifest.sh`, `h20_validation/benchmark_splice.py`, `h20_validation/validate_benchmark_result.py`, and `summarize_nls_same_round.py`.
 
@@ -117,7 +120,7 @@ Keep each log. Do not rerun only to hide a failure. Record whether each sampling
 
 ### 3. Performance matrix
 
-Run only after correctness passes and no other process occupies the GPU.
+Run only after the real-model output checks pass and no other process occupies the GPU. In the actual final-source rerun, the two primary Qwen E2E cases passed but four fixed-prompt K15 cases failed the shared-corpus observation assertion. The independent performance matrix may still be collected and clearly labeled with that incomplete sampling status; it must not be presented as a green correctness run.
 
 ```bash
 OUT=$ROOT/results/pr-performance-h20-18660

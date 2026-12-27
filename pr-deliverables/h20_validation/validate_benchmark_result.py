@@ -62,6 +62,8 @@ def validate_payload(payload, expected=None):
             f"Result manifest mismatch for {key}: {payload.get(key)!r} != {value!r}"
         )
     assert payload["device_name"], "Missing device name"
+    if payload.get("no_seed"):
+        assert payload["seed_base"] is None, "No-seed run contains a seed base"
     assert payload["warmup_wave"] in (None, True, False), "Invalid warmup flag"
     assert payload["hot_rounds"] >= 0
     assert payload["measurement_waves_per_dataset"] == payload["hot_rounds"] + 1

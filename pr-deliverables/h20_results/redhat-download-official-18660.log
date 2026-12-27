@@ -1,0 +1,3 @@
+[1m[31mError: Local entry not found. [Errno 101] Network is unreachable
+Incomplete snapshot available at: /mnt/old-root/qwen35-9b-deploy/models/Qwen3.5-4B-quantized.w4a16[0m
+[90mHint: set HF_DEBUG=1 as environment variable for full traceback.[0m

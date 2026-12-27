@@ -1,0 +1,39 @@
+{
+  "code_sha": "18660ef660357f9c288221f4517c9e9e761e4299",
+  "counts": {
+    "blazedit": 21,
+    "speed_coding": 70,
+    "speed_rag": 63
+  },
+  "device": "NVIDIA GeForce RTX 5070 Ti Laptop GPU",
+  "result_sha256": {
+    "b16_blazedit_l.json": "b6d8113e294bdc91eeec5e18e89c5476b95ff34bedaf6283fee0747158d5d9a7",
+    "b16_blazedit_n.json": "03d11e221a4afc8e38f63c399391f5306b522d08844877c2de4be7fa88db1bf8",
+    "b16_blazedit_s.json": "b0183d1d8b84ea68ba2cb894b570e4086c6cabfc6d8461230d8aca20f43f606a",
+    "b16_speed_coding_l.json": "b4f2dc161b499e59cd8f36cd7f5d276984cc46a7ac5c1724616e96b0ac6f9bee",
+    "b16_speed_coding_n.json": "5f3c2c30812ace2e9d81932382f7fd15cb491d8f286dc2a75adc37d922430f55",
+    "b16_speed_coding_s.json": "05ffef86367f8b30cb10c834c7847859d299c7a2b7fa9747cc86bbdd955c324d",
+    "b16_speed_rag_l.json": "d4da422264181923e7a90b07d3a6281da82b49f84ee81f2672bb9f6fa1bbfa3a",
+    "b16_speed_rag_n.json": "60fd8518e097fa5437c385c707456a88ab193c737757210360da1f4f200a2e36",
+    "b16_speed_rag_s.json": "803c47704726bdaf786837e8a63299a4412d4eb69646bf0a0f339294b3988aa6",
+    "b4_blazedit_l.json": "383e10744697773d19747ed16d89d053e90f075d34bb3f3ffadf6a4ebd7d0887",
+    "b4_blazedit_n.json": "50bad0a747575d5b5657c1b51a5a08d3b5cab9b00bc4c42a40cdd91a70d6dc9c",
+    "b4_blazedit_s.json": "69bedaf85bb980394eb719067a7e5411881ddb4849fc83f22bfb902495f1acbe",
+    "b4_speed_coding_l.json": "dab55dd1f12259be25a1ef0fbbd8f6ba34ed0911385d88cdbd2bf4dcc46d84b1",
+    "b4_speed_coding_n.json": "4ae4dc6233d1db370bd11ad7844bca95be293c8ba8e26985514b546638b2a131",
+    "b4_speed_coding_s.json": "fdf34e89fc7ed4c34ec75e2b13a45a3a027f314c42082786c5bb872ad4bb7c2e",
+    "b4_speed_rag_l.json": "4909fb87f42eb83eaafdf97f36e1037096e77084dde6a0eefd30325b314d7772",
+    "b4_speed_rag_n.json": "f7adfd1a23fb55cf2278ead5ac9889e2af2f98dc58862e1c44cda91595db5a86",
+    "b4_speed_rag_s.json": "f977c607ccb7fd20a5e7cd581c086d06bb04eca6d27ba72e3a03d985809816a7",
+    "b8_blazedit_l.json": "eca4d97fb2cbf0eba47e67811d947f7f9ca947e39e40612f63d3ca4fbdbe6aa3",
+    "b8_blazedit_n.json": "72592576e7f3a263449a47dd410eecbe228bac36c11b74ef0fbfcca04682e014",
+    "b8_blazedit_s.json": "039da1e5c4890cd31a3d8eeb80cb6128928c3636c7c10141a3f11f63de8a34c1",
+    "b8_speed_coding_l.json": "8cbf4d04bc0b79079dacbf9580d993985371ef2a6e29e5aa789061af7abc9392",
+    "b8_speed_coding_n.json": "967f81e2c5d8db907f941b0f7504a9b4c350867eeac10a7114d1e12e3eb74146",
+    "b8_speed_coding_s.json": "f9c971d5c609694fc38c40a3306eaf133afff8641bb7e9af1734bea4a7f1a90f",
+    "b8_speed_rag_l.json": "2d7edac69866b224c2981ed2edd041c524e6fd7f04c6faecf8e6ee027eab7e2b",
+    "b8_speed_rag_n.json": "b9ae00e08dd8814310a79225df14e83a6d379b290e4e849d4bfec2c7b5253613",
+    "b8_speed_rag_s.json": "0019b12ede28c8894edf1cd9b8b70006b3685b262cb06025dbab8c44dd2df315"
+  },
+  "run_id": "full-noseed-qwen-18660"
+}

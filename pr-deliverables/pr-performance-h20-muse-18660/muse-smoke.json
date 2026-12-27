@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "complete": true,
+  "run_id": "manual-1798301088287648963",
+  "script_sha256": "187bbbeafa12d25d81b5445cd13c8a39b0e5261acccac0081fc0f5fd66d7697a",
+  "vllm_version": "0.1.dev1530+g18660ef66.d20261226",
+  "python_version": "3.14.4 (main, Apr 14 2026, 14:26:14) [Clang 22.1.3 ]",
+  "dependency_manifest_sha256": "617c06f96920c1ca0d0fea82d5cb299333eb3347e432e4da3977d41f3bd0985c",
+  "dependency_manifest": "{\"abi3info\": \"2026.9.25\", \"absl-py\": \"2.5.1\", \"accelerate\": \"1.16.0\", \"agent-detector\": \"2.0.0\", \"aiohappyeyeballs\": \"2.7.1\", \"aiohttp\": \"3.14.5\", \"aiohttp-cors\": \"0.8.1\", \"aiosignal\": \"1.4.0\", \"albucore\": \"0.0.24\", \"albumentations\": \"2.0.8\", \"alembic\": \"1.20.1\", \"annotated-doc\": \"0.0.7\", \"annotated-types\": \"0.8.0\", \"anthropic\": \"2.25.0\", \"anyio\": \"4.16.0\", \"apache-tvm-ffi\": \"0.1.11\", \"argcomplete\": \"3.9.3\", \"astor\": \"0.8.1\", \"attrs\": \"26.1.0\", \"autocommand\": \"2.2.2\", \"av\": \"19.1.0\", \"azure-core\": \"1.41.0\", \"azure-identity\": \"1.27.1\", \"azure-storage-blob\": \"12.31.1\", \"backoff\": \"2.2.1\", \"backports.tarfile\": \"1.2.0\", \"black\": \"26.12.0\", \"blake3\": \"1.0.12\", \"blobfile\": \"4.0.0\", \"bm25s\": \"0.3.17\", \"boto3\": \"1.45.8\", \"botocore\": \"1.45.8\", \"bounded-pool-executor\": \"0.0.3\", \"buildkite-test-collector\": \"0.1.9\", \"cachetools\": \"8.0.5\", \"cbor2\": \"6.3.0\", \"certifi\": \"2026.11.20\", \"cffi\": \"2.1.1\", \"chardet\": \"6.0.0.post1\", \"charset-normalizer\": \"3.5.3\", \"choreographer\": \"1.4.0\", \"chz\": \"0.4.0\", \"click\": \"8.5.1\", \"cloudpickle\": \"3.1.3\", \"cohere\": \"7.4.0\", \"cohere_melody\": \"0.15.3\", \"colorama\": \"0.4.6\", \"colorful\": \"0.5.8\", \"colorlog\": \"6.12.0\", \"compressed-tensors\": \"0.20.1\", \"contourpy\": \"1.4.0\", \"coverage\": \"7.18.0\", \"cramjam\": \"2.15.1\", \"cryptography\": \"51.0.1\", \"cuda-bindings\": \"13.5.1\", \"cuda-core\": \"1.3.1\", \"cuda-pathfinder\": \"1.10.2\", \"cuda-python\": \"13.5.1\", \"cuda-tile\": \"1.9.0\", \"cuda-toolkit\": \"13.2.1\", \"cycler\": \"0.12.1\", \"datamodel-code-generator\": \"0.117.0\", \"dataproperty\": \"0.37.0\", \"datasets\": \"5.2.0\", \"decorator\": \"5.3.2\", \"decord\": \"0.6.0\", \"defusedxml\": \"0.7.1\", \"depyf\": \"0.20.0\", \"detect-installer\": \"0.2.1\", \"dill\": \"0.4.1\", \"distlib\": \"0.4.5\", \"dnspython\": \"2.9.2\", \"docker\": \"7.2.0\", \"docopt\": \"0.6.2\", \"docstring_parser\": \"0.18.0\", \"dominate\": \"3.1.0\", \"einops\": \"0.8.2\", \"einx\": \"0.4.3\", \"email-validator\": \"2.4.0\", \"encodec\": \"0.1.1\", \"et_xmlfile\": \"2.0.0\", \"evaluate\": \"0.4.6\", \"fastapi\": \"0.136.3\", \"fastapi-cli\": \"0.0.35\", \"fastapi-cloud-cli\": \"0.29.3\", \"fastar\": \"0.12.0\", \"fastavro\": \"1.14.0\", \"fastparquet\": \"2026.11.0\", \"fastsafetensors\": \"0.5.0\", \"filelock\": \"4.7.0\", \"flashinfer-python\": \"0.7.6.post1\", \"fonttools\": \"4.69.1\", \"formulaic\": \"1.2.2\", \"frozendict\": \"2.5.1\", \"frozenlist\": \"1.8.0\", \"fsspec\": \"2026.9.0\", \"ftfy\": \"6.3.1\", \"genai-perf\": \"0.0.16\", \"genson\": \"1.4.0\", \"google-api-core\": \"2.46.2\", \"google-auth\": \"2.63.7\", \"google-cloud-core\": \"2.9.2\", \"google-cloud-storage\": \"3.18.2\", \"google-crc32c\": \"1.9.1\", \"google-resumable-media\": \"2.11.1\", \"googleapis-common-protos\": \"1.76.0\", \"gpt-oss\": \"0.0.9\", \"graphql-core\": \"3.2.14\", \"grpcio\": \"1.78.0\", \"grpcio-reflection\": \"1.78.0\", \"h11\": \"0.16.0\", \"h2\": \"4.4.1\", \"harfile\": \"0.8.0\", \"hf-xet\": \"1.8.2\", \"hiredis\": \"3.5.0\", \"hpack\": \"4.2.0\", \"html2text\": \"2025.4.15\", \"httpcore\": \"1.0.9\", \"httpcore2\": \"2.18.2\", \"httptools\": \"0.9.0\", \"httpx\": \"0.29.0\", \"httpx2\": \"2.18.2\", \"huggingface_hub\": \"2.8.0\", \"humanize\": \"4.17.0\", \"humming-kernels\": \"0.1.20\", \"hyperframe\": \"6.2.1\", \"hypothesis\": \"6.179.0\", \"hypothesis-graphql\": \"0.13.7\", \"idna\": \"3.22\", \"ijson\": \"3.6.0\", \"imagehash\": \"5.0.3\", \"importlib_metadata\": \"8.7.1\", \"inflect\": \"7.6.0\", \"iniconfig\": \"2.3.1\", \"instanttensor\": \"0.2.3\", \"interface_meta\": \"2.0.1\", \"isodate\": \"0.7.2\", \"isort\": \"8.0.1\", \"jaraco.context\": \"6.1.0\", \"jaraco.functools\": \"4.4.0\", \"jaraco.text\": \"4.0.0\", \"jinja2\": \"3.1.6\", \"jiter\": \"0.21.0\", \"jiwer\": \"4.0.0\", \"jmespath\": \"1.1.0\", \"joblib\": \"1.6.0\", \"jsonschema\": \"4.26.0\", \"jsonschema-specifications\": \"2025.9.1\", \"jsonschema_rs\": \"0.67.0\", \"jupyter_client\": \"8.10.0\", \"jupyter_core\": \"5.9.1\", \"kaldi_native_fbank\": \"1.24.0\", \"kaleido\": \"1.5.2\", \"kernels\": \"0.19.3\", \"kiwisolver\": \"1.5.1\", \"lark\": \"1.2.2\", \"lazy-loader\": \"0.6\", \"libnacl\": \"2.1.0\", \"librosa\": \"1.1.0\", \"llguidance\": \"1.7.6\", \"llvmlite\": \"0.47.0\", \"lm_eval\": \"0.4.13\", \"logbook\": \"1.10.1\", \"logistro\": \"2.0.1\", \"loguru\": \"0.8.0\", \"lxml\": \"6.2.1\", \"mako\": \"1.4.3\", \"markdown-it-py\": \"4.4.0\", \"markupsafe\": \"3.0.4\", \"matplotlib\": \"3.11.2\", \"mbstrdecoder\": \"1.1.5\", \"mcp\": \"2.4.1\", \"mcp-types\": \"2.4.1\", \"mdurl\": \"0.1.2\", \"meteorjson\": \"3.13.0\", \"mistral_common\": \"1.13.1\", \"ml_dtypes\": \"0.5.4\", \"model-hosting-container-standards\": \"0.1.17\", \"more-itertools\": \"10.8.0\", \"mpmath\": \"1.3.0\", \"msal\": \"1.40.0\", \"msal-extensions\": \"1.3.1\", \"msgfy\": \"0.2.1\", \"msgpack\": \"1.2.4\", \"msgspec\": \"0.23.0\", \"mteb\": \"2.28.18\", \"multidict\": \"7.3.0\", \"multiprocess\": \"0.70.19\", \"mypy_extensions\": \"1.2.0\", \"narwhals\": \"2.31.0\", \"nccl-extensions\": \"0.3.0\", \"nccl4py\": \"0.7.0\", \"networkx\": \"3.7\", \"ninja\": \"1.13.2\", \"nltk\": \"3.10.4\", \"num2words\": \"0.5.14\", \"numba\": \"0.65.0\", \"numpy\": \"2.4.6\", \"nvidia-cublas\": \"13.4.0.1\", \"nvidia-cuda-cccl\": \"13.2.75\", \"nvidia-cuda-crt\": \"13.2.78\", \"nvidia-cuda-cupti\": \"13.2.75\", \"nvidia-cuda-nvcc\": \"13.2.78\", \"nvidia-cuda-nvrtc\": \"13.2.78\", \"nvidia-cuda-runtime\": \"13.2.75\", \"nvidia-cudnn-cu13\": \"9.24.0.43\", \"nvidia-cudnn-frontend\": \"1.35.1\", \"nvidia-cufft\": \"12.2.0.46\", \"nvidia-cufile\": \"1.17.1.22\", \"nvidia-curand\": \"10.4.2.55\", \"nvidia-cusolver\": \"12.2.0.1\", \"nvidia-cusparse\": \"12.7.10.1\", \"nvidia-cusparselt-cu13\": \"0.8.1\", \"nvidia-cutlass-dsl\": \"4.8.0\", \"nvidia-cutlass-dsl-libs-base\": \"4.8.0\", \"nvidia-cutlass-dsl-libs-core\": \"4.8.0\", \"nvidia-cutlass-dsl-libs-cu12\": \"4.8.0\", \"nvidia-cutlass-dsl-libs-cu13\": \"4.8.0\", \"nvidia-ml-py\": \"13.620.70\", \"nvidia-nccl-cu13\": \"2.30.7\", \"nvidia-nvjitlink\": \"13.5.79\", \"nvidia-nvshmem-cu13\": \"3.4.5\", \"nvidia-nvtx\": \"13.2.75\", \"nvidia-nvvm\": \"13.2.78\", \"nvtx\": \"0.2.15\", \"open_clip_torch\": \"2.32.0\", \"openai\": \"3.76.1\", \"opencensus\": \"0.11.4\", \"opencensus-context\": \"0.1.3\", \"opencv-python-headless\": \"5.1.0.95\", \"openpyxl\": \"3.1.5\", \"opentelemetry-api\": \"1.46.2\", \"opentelemetry-exporter-http-transport\": \"0.67b2\", \"opentelemetry-exporter-otlp\": \"1.46.2\", \"opentelemetry-exporter-otlp-common\": \"0.67b2\", \"opentelemetry-exporter-otlp-proto-common\": \"1.46.2\", \"opentelemetry-exporter-otlp-proto-grpc\": \"1.46.2\", \"opentelemetry-exporter-otlp-proto-http\": \"1.46.2\", \"opentelemetry-exporter-prometheus\": \"0.67b2\", \"opentelemetry-proto\": \"1.46.2\", \"opentelemetry-sdk\": \"1.46.2\", \"opentelemetry-semantic-conventions\": \"0.67b2\", \"opentelemetry-semantic-conventions-ai\": \"0.5.1\", \"optuna\": \"3.6.1\", \"orjson\": \"3.13.0\", \"oss-harmony\": \"0.0.12\", \"outlines_core\": \"0.2.14\", \"packaging\": \"26.0\", \"pandas\": \"3.1.2\", \"partial-json-parser\": \"0.2.1.1.post7\", \"pathspec\": \"1.1.1\", \"pathvalidate\": \"3.3.1\", \"patsy\": \"1.0.3\", \"peft\": \"0.22.0\", \"perceptron\": \"0.2.0\", \"perf-analyzer\": \"2.61.0\", \"pillow\": \"13.0.0\", \"platformdirs\": \"4.4.0\", \"plotly\": \"7.3.0\", \"pluggy\": \"1.7.0\", \"polars\": \"2.2.0\", \"polars-runtime-32\": \"2.2.0\", \"pooch\": \"1.9.0\", \"portalocker\": \"4.5.0\", \"pqdm\": \"0.2.0\", \"prometheus-fastapi-instrumentator\": \"8.1.1\", \"prometheus_client\": \"0.27.0\", \"propcache\": \"0.5.4\", \"proto-plus\": \"1.29.0\", \"protobuf\": \"6.33.6\", \"psutil\": \"7.2.2\", \"py-cpuinfo\": \"9.0.0\", \"py-spy\": \"0.4.4\", \"pyarrow\": \"26.0.1\", \"pyasn1\": \"0.6.5\", \"pyasn1_modules\": \"0.4.2\", \"pybase64\": \"1.5.4\", \"pycountry\": \"26.2.16\", \"pycparser\": \"3.12\", \"pycryptodomex\": \"3.24.2\", \"pycxxfilt\": \"1.2.0\", \"pydantic\": \"2.14.4\", \"pydantic-extra-types\": \"2.11.1\", \"pydantic-settings\": \"2.16.4\", \"pydantic_core\": \"2.50.5\", \"pygments\": \"2.21.1\", \"pyjwt\": \"2.15.1\", \"pynvvideocodec\": \"3.0.0\", \"pyparsing\": \"3.3.4\", \"pyrate-limiter\": \"4.6.0\", \"pystemmer\": \"3.2.1\", \"pytablewriter\": \"0.38.0\", \"pytest\": \"9.2.0\", \"pytest-asyncio\": \"1.5.0\", \"pytest-cov\": \"7.1.0\", \"pytest-forked\": \"1.7.5\", \"pytest-mock\": \"3.17.0\", \"pytest-rerunfailures\": \"16.7\", \"pytest-shard\": \"0.1.2\", \"pytest-timeout\": \"2.4.0\", \"python-dateutil\": \"4.0.0\", \"python-discovery\": \"1.9.16\", \"python-dotenv\": \"1.2.5\", \"python-json-logger\": \"4.2.0\", \"python-multipart\": \"0.0.37\", \"python-rapidjson\": \"1.26\", \"pytokens\": \"0.4.1\", \"pytrec_eval-terrier\": \"0.5.11\", \"pytz\": \"2026.6\", \"pywavelets\": \"1.10.0\", \"pyyaml\": \"6.0.5\", \"pyzmq\": \"27.3.0\", \"quack-kernels\": \"0.6.5\", \"rapidfuzz\": \"4.0.1\", \"ray\": \"2.56.1\", \"redis\": \"8.2.1\", \"referencing\": \"0.37.0\", \"regex\": \"2026.12.25\", \"requests\": \"2.34.2\", \"responses\": \"0.26.3\", \"rich\": \"15.0.0\", \"rich-toolkit\": \"0.20.6\", \"rignore\": \"0.8.1\", \"rouge_score\": \"0.1.2\", \"rpds-py\": \"2026.12.2\", \"runai-model-streamer\": \"0.17.1\", \"runai-model-streamer-azure\": \"0.17.1\", \"runai-model-streamer-gcs\": \"0.17.1\", \"runai-model-streamer-s3\": \"0.17.1\", \"s3transfer\": \"0.19.5\", \"sacrebleu\": \"2.6.0\", \"safetensors\": \"0.8.0\", \"schemathesis\": \"4.36.5\", \"scikit-learn\": \"1.10.0\", \"scipy\": \"1.18.1\", \"segmentation_models_pytorch\": \"0.6.0\", \"sentence-transformers\": \"6.3.0\", \"sentencepiece\": \"0.2.3\", \"sentry-sdk\": \"3.1.0\", \"setproctitle\": \"1.3.8\", \"setuptools\": \"80.10.2\", \"shellingham\": \"1.5.4\", \"simplejson\": \"4.3.0\", \"simsimd\": \"6.5.16\", \"six\": \"1.17.0\", \"smart_open\": \"10.0.6\", \"sniffio\": \"1.3.1\", \"sortedcontainers\": \"2.4.0\", \"soundfile\": \"0.14.0\", \"soxr\": \"1.2.0\", \"sqlalchemy\": \"2.1.10\", \"sqlitedict\": \"2.1.0\", \"sse-starlette\": \"4.0.3\", \"starlette\": \"1.11.2\", \"statsmodels\": \"0.15.0\", \"stringzilla\": \"5.3.2\", \"structlog\": \"26.1.0\", \"supervisor\": \"4.3.0\", \"sympy\": \"1.14.0\", \"tabledata\": \"0.0.26\", \"tabulate\": \"0.10.0\", \"tblib\": \"3.2.2\", \"tenacity\": \"9.2.1\", \"tensorizer\": \"2.12.1\", \"termcolor\": \"3.4.0\", \"threadpoolctl\": \"3.8.0\", \"tiktoken\": \"0.14.0\", \"tilelang\": \"0.1.12\", \"timm\": \"1.0.32\", \"tokenizers\": \"0.23.3\", \"tokenspeed-mla\": \"2.0.3\", \"tokenspeed-triton\": \"3.9.10.post20261216\", \"tomli\": \"2.4.0\", \"tomlkit\": \"0.15.3\", \"torch\": \"2.14.0+cu132\", \"torch-abi-audit\": \"0.4.0\", \"torch-einops-utils\": \"0.2.11\", \"torch_c_dlpack_ext\": \"0.1.5\", \"torchaudio\": \"2.11.1+cu132\", \"torchcodec\": \"1.0.0+cu132\", \"torchvision\": \"0.29.2+cu132\", \"tornado\": \"6.6.2\", \"tqdm\": \"4.70.2\", \"traitlets\": \"5.16.1\", \"transformers\": \"5.27.0\", \"transformers-stream-generator\": \"0.0.5\", \"triton\": \"3.8.0\", \"tritonclient\": \"2.76.0\", \"truststore\": \"0.10.5\", \"typeguard\": \"4.7.0\", \"typepy\": \"0.3.1\", \"typer\": \"0.30.1\", \"types-requests\": \"2.33.0.20261030\", \"typing-inspection\": \"0.4.5\", \"typing_extensions\": \"4.16.0\", \"tzdata\": \"2026.6\", \"urllib3\": \"2.8.1\", \"uvicorn\": \"0.58.0\", \"uvloop\": \"0.24.0\", \"vector-quantize-pytorch\": \"1.34.5\", \"virtualenv\": \"21.19.0\", \"vllm\": \"0.1.dev1530+g18660ef66.d20261226.precompiled\", \"vocos\": \"0.1.0\", \"watchfiles\": \"1.3.0\", \"wcwidth\": \"0.9.6\", \"websockets\": \"17.4\", \"werkzeug\": \"3.1.9\", \"wheel\": \"0.46.3\", \"word2number\": \"1.1\", \"wrapt\": \"2.5.2\", \"xgrammar\": \"0.2.9\", \"xxhash\": \"4.1.0\", \"yarl\": \"1.25.1\", \"z3-solver\": \"4.15.4.0\", \"zipp\": \"3.23.0\"}",
+  "device_name": "NVIDIA H20",
+  "target_config_sha256": "31b40c168a3f00c9ad4c4c480733b3329a11223fdd50b95d286350b3098cb30e",
+  "target_index_sha256": "4f2dfe74a36e18dc6ce8f2a45e9c44eb4bd513d689a37c0c17c0385add651780",
+  "draft_config_sha256": "95cc5118840ab82671bce4f68b05d670b27794a1c7eedc4fdfe15e39a404f92c",
+  "draft_index_sha256": null,
+  "code_sha": "18660ef660357f9c288221f4517c9e9e761e4299",
+  "code_dirty": false,
+  "code_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "code_path": "/root/qwen35-9b-deploy/vllm-final-18660/vllm/__init__.py",
+  "speculative_config": {
+    "method": "dflash",
+    "num_speculative_tokens": 15,
+    "suffix_decoding_max_tree_depth": 24,
+    "suffix_decoding_corpus_tokens": 65536,
+    "model": "/root/qwen35-9b-deploy/models/Muse-Glimmer-1.5-30B-assistant",
+    "suffix_hybrid_mode": "splice",
+    "suffix_hybrid_prefix_length": 1,
+    "suffix_hybrid_min_match_length": 4
+  },
+  "family": "dflash",
+  "mode": "splice",
+  "model": "/root/qwen35-9b-deploy/models/Muse-Glimmer-1.5-30B",
+  "target_revision": null,
+  "draft_revision": null,
+  "draft_model": "/root/qwen35-9b-deploy/models/Muse-Glimmer-1.5-30B-assistant",
+  "temperature": 0.8,
+  "top_p": 1.0,
+  "top_k": -1,
+  "ignore_eos": false,
+  "max_tokens": 32,
+  "prefix_len": 1,
+  "corpus_tokens": 65536,
+  "num_prompts": 2,
+  "prompt_offset": 0,
+  "history_offset": null,
+  "seed_base": 91000,
+  "quality_profile": null,
+  "feedback_trace": null,
+  "batch_size": 1,
+  "max_model_len": 3072,
+  "gpu_memory_utilization": 0.98,
+  "num_speculative_tokens": 15,
+  "profile_stages": false,
+  "profile_host": null,
+  "native_spec_metrics": null,
+  "native_iteration_details": null,
+  "jit_verbose": null,
+  "warmup_wave": true,
+  "hot_rounds": 0,
+  "measurement_waves_per_dataset": 1,
+  "dataset_count": 1,
+  "dataset_manifest_sha256": "e9730084d81defdf46c73802b60192190489462e7395359fded76713bfaf30ce",
+  "wsl_pin_memory": null,
+  "results": {
+    "blazedit": {
+      "ids": [
+        "blazedit-2",
+        "blazedit-7"
+      ],
+      "prompt_tokens": [
+        1503,
+        1210
+      ],
+      "prompt_sha256": "e7295fa066eb77fa053d3174f6e5e9223ec35e4251df830b9bc8c72abcb98d00",
+      "dataset_sha256": "8c284ea22229530d3c1cbcca5448c024adce742d967ddc4ec6727f31fe576154",
+      "history_ids": null,
+      "history_prompt_tokens": null,
+      "history_prompt_sha256": null,
+      "history_wave": null,
+      "waves": [
+        {
+          "wave": "cold",
+          "start_timestamp": 1798301085.8610837,
+          "end_timestamp": 1798301087.1051679,
+          "seconds": 1.2440828699982376,
+          "output_tokens": 64,
+          "output_tokens_per_second": 51.44351838884388,
+          "token_counts": [
+            32,
+            32
+          ],
+          "token_hashes": [
+            "f20fb5ca81e31e0c934ef24178df73e702f9b6e22507bd334a98789fb31b4328",
+            "083e56992160a3d8ab4b5138c71692aeba0e8388da3f0a6e9c2339e644e0acea"
+          ],
+          "finish_reasons": {
+            "length": 2
+          },
+          "spec_metrics": {
+            "vllm:spec_decode_num_draft_tokens": 90,
+            "vllm:spec_decode_num_drafts": 6,
+            "vllm:spec_decode_num_accepted_tokens": 70
+          },
+          "accepted_per_draft": 11.666666666666666,
+          "draft_token_acceptance": 0.7777777777777778
+        }
+      ],
+      "hybrid_stats": {
+        "model_accepted": 2,
+        "model_observed": 2,
+        "suffix_accepted": 8,
+        "suffix_observed": 10,
+        "local_suffix_accepted": 4,
+        "local_suffix_observed": 5,
+        "corpus_suffix_accepted": 4,
+        "corpus_suffix_observed": 5
+      }
+    }
+  }
+}

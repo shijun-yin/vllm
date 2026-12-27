@@ -554,14 +554,15 @@ def add_prompt(prompts, tokenizer, request_id, content, max_prompt_tokens):
         prompts.append({"id": request_id, "text": text, "prompt_tokens": prompt_tokens})
 
 
-def load_prompts(tokenizer, dataset, count, max_prompt_tokens, offset=0):
+def load_prompts(tokenizer, dataset, count, max_prompt_tokens, offset=0, shuffle=True):
     prompts = []
     if dataset == "blazedit":
         path = (
             ROOT / "data/blazedit_5k/data/train-00000-of-00001-cd50d93ebdf7cd84.parquet"
         )
         rows = list(load_dataset("parquet", data_files=str(path), split="train"))
-        random.Random(20261122).shuffle(rows)
+        if shuffle:
+            random.Random(20261122).shuffle(rows)
         for index, row in enumerate(rows):
             if not 0.01 <= float(row["norm_distance"]) <= 0.25:
                 continue
@@ -608,7 +609,8 @@ def load_prompts(tokenizer, dataset, count, max_prompt_tokens, offset=0):
             for row in load_dataset("parquet", data_files=str(path), split="train")
             if row["category"] == category
         ]
-        random.Random(20261123).shuffle(rows)
+        if shuffle:
+            random.Random(20261123).shuffle(rows)
         for row in rows:
             if row["turns"][0].startswith("FULL BENCHMARK DATA SHOULD BE FETCHED"):
                 continue
@@ -647,7 +649,7 @@ def run_wave(llm, prompts, wave, args):
             temperature=args.temperature,
             top_p=args.top_p,
             top_k=args.top_k,
-            seed=args.seed_base + index,
+            seed=None if args.no_seed else args.seed_base + index,
             max_tokens=args.max_tokens,
             ignore_eos=args.ignore_eos,
         )
@@ -755,6 +757,7 @@ def main():
     parser.add_argument("--prefix-len", type=int, default=1)
     parser.add_argument("--corpus-tokens", type=int, default=65536)
     parser.add_argument("--seed-base", type=int, default=91000)
+    parser.add_argument("--no-seed", action="store_true")
     parser.add_argument("--quality-profile", action="store_true")
     parser.add_argument("--feedback-trace", action="store_true")
     parser.add_argument("--target-model")
@@ -814,6 +817,7 @@ def main():
             args.num_prompts,
             args.max_prompt_tokens,
             args.prompt_offset,
+            shuffle=not args.no_seed,
         )
         for dataset in datasets
     }
@@ -825,6 +829,7 @@ def main():
                 args.num_prompts,
                 args.max_prompt_tokens,
                 args.history_offset,
+                shuffle=not args.no_seed,
             )
             for dataset in datasets
         }
@@ -879,7 +884,7 @@ def main():
         jit_monitor_verbose=args.jit_verbose,
         speculative_config=spec,
         worker_extension_cls=f"{__name__}.SpecStateExtension",
-        seed=1234,
+        **({} if args.no_seed else {"seed": 1234}),
     )
     if args.profile_stages or args.profile_host:
         llm.collective_rpc(
@@ -1007,7 +1012,8 @@ def main():
         "num_prompts": args.num_prompts,
         "prompt_offset": args.prompt_offset,
         "history_offset": args.history_offset,
-        "seed_base": args.seed_base,
+        "seed_base": None if args.no_seed else args.seed_base,
+        "no_seed": args.no_seed,
         "quality_profile": args.quality_profile or None,
         "feedback_trace": args.feedback_trace or None,
         "batch_size": args.batch_size,

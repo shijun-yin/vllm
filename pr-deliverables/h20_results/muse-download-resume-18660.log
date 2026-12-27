@@ -1,0 +1,8 @@
+[1m[31mError: Local entry not found. (Request ID: Root=1-6b2fc7b1-4d40783a7597e5e2720054dc;af729a4f-85f5-4cc8-ba35-4124bee8aa42)
+
+429 Too Many Requests: you have reached your 'api' rate limit.
+Retry after 10 seconds (0/10000 requests remaining in current 300s window).
+Url: https://hf-mirror.com/api/models/meta-models/Muse-Glimmer-1.5-30B/revision/main.
+We had to rate limit you, you hit the quota of 10000 api requests per 5 minutes period. Enable "Higher Hub rate limits" in your organization's Network Security settings (https://huggingface.co/organizations/ci-org/settings/network-security) to get higher limits. See https://huggingface.co/docs/hub/rate-limits
+Incomplete snapshot available at: /mnt/old-root/qwen35-9b-deploy/models/Muse-Glimmer-1.5-30B[0m
+[90mHint: set HF_DEBUG=1 as environment variable for full traceback.[0m

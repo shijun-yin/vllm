@@ -1,0 +1,26 @@
+FlashInfer kernels are disabled: flashinfer-cubin is not installed and nvcc (CUDA_HOME, CUDA_PATH, PATH or /usr/local/cuda) or ninja (PATH) is missing. Set CUDA_HOME to a CUDA toolkit and put ninja on PATH, or run `vllm download-kernels`.
+(MainProcess pid=1210) INFO 12-27 10:28:54 [startup.py:96] non-default args: {'seed': None, 'max_model_len': 3072, 'enable_prefix_caching': False, 'gpu_memory_utilization': 0.98, 'max_num_batched_tokens': 1024, 'max_num_seqs': 4, 'language_model_only': True, 'renderer_num_workers': 1, 'speculative_config': {'method': 'dflash', 'num_speculative_tokens': 15, 'suffix_decoding_max_tree_depth': 24, 'suffix_decoding_corpus_tokens': 0, 'model': '/root/qwen35-9b-deploy/models/Qwen3-4B-DFlash-b16'}, 'worker_extension_cls': '__main__.SpecStateExtension', 'model': '/root/qwen35-9b-deploy/models/Qwen3-4B-FP8'}
+Traceback (most recent call last):
+  File "/root/qwen35-9b-deploy/h20_validation/benchmark_splice.py", line 1052, in <module>
+    main()
+  File "/root/qwen35-9b-deploy/h20_validation/benchmark_splice.py", line 870, in main
+    llm = LLM(
+          ^^^^
+  File "/root/qwen35-9b-deploy/vllm-pr-main/vllm/entrypoints/llm.py", line 369, in __init__
+    self.llm_engine = LLMEngine.from_engine_args(
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/qwen35-9b-deploy/vllm-pr-main/vllm/v1/engine/llm_engine.py", line 196, in from_engine_args
+    vllm_config = engine_args.create_engine_config(usage_context)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/qwen35-9b-deploy/vllm-pr-main/vllm/engine/arg_utils.py", line 2364, in create_engine_config
+    model_config = self.create_model_config()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/qwen35-9b-deploy/vllm-pr-main/vllm/engine/arg_utils.py", line 2074, in create_model_config
+    return ModelConfig(
+           ^^^^^^^^^^^^
+  File "/root/qwen35-9b-deploy/.venv/lib/python3.12/site-packages/pydantic/_internal/_dataclasses.py", line 121, in __init__
+    s.__pydantic_validator__.validate_python(ArgsKwargs(args, kwargs), self_instance=s)
+pydantic_core._pydantic_core.ValidationError: 1 validation error for ModelConfig
+seed
+  Input should be a valid integer [type=int_type, input_value=None, input_type=NoneType]
+    For further information visit https://errors.pydantic.dev/2.14/v/int_type
