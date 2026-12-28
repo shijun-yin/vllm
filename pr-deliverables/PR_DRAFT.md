@@ -2,6 +2,8 @@
 
 Native DFlash drafting does not reuse suffixes from the current request or completed requests. This change adds an opt-in GPU suffix lookup for repetitive code-editing, RAG, and coding-agent workloads while preserving the target's linear draft width and verification method. It is disabled by default and does not claim universal improvement across models or independent traffic.
 
+Design and checkpoint coordination: [RFC #78386](https://github.com/vllm-project/vllm/issues/78386), including the relationship to #76995 and the MRV1/MRV2 migration question.
+
 ### Modifications
 
 - Adds `suffix_hybrid_mode="splice"` with request-local and optional cross-request history, disabled by default.
@@ -18,6 +20,7 @@ Evidence archive: [raw results, logs, patch, and manifests](https://github.com/s
 - Full-dataset, unique, unseeded Qwen requests on RTX 5070 Ti with Python 3.14.4: Blazedit improves by +12.76%/+11.89%/+10.02% at B4/B8/B16; Coding and RAG are close to neutral and change sign by batch.
 - H20 repeated-request Qwen matrix: 8/9 hot mean S/N groups improve; B8 Coding is -4.71%. All 24 N/L/S results and 216 waves pass strict manifest validation.
 - A complete 24-turn SWE-agent trace on the final target improves from 114.20 tok/s with native DFlash to 129.77 tok/s with full splice (+13.64%).
+- Real `vllm serve` / `vllm bench serve` on 21 unique Blazedit prompts at concurrency 4 does **not** reproduce the offline gain: full splice is 492.74 tok/s versus 576.87 tok/s for native DFlash (-14.58%).
 - These are workload-specific results, not evidence that every model or request distribution benefits.
 
 N means native DFlash/DFlash2, L means request-local splice, and S means request-local plus cross-request full splice. AL is accepted draft tokens per draft/verification round. AL explains the mechanism but is not used as a substitute for measured throughput.
@@ -77,6 +80,18 @@ All 21 eligible Blazedit, 70 Coding, and 63 RAG prompts were run once on RTX 507
 | B16 | RAG | 63 | +1.49% | -1.86% | -0.40% |
 
 Blazedit retains a positive S/N gain at every measured batch size. Coding and RAG are close to neutral under unique requests. The larger repeated-prompt hot gains below must not be applied to fresh independent traffic.
+
+#### Real serving: `vllm serve` / `vllm bench serve`
+
+Each mode used an independent server at `f65fa2f61d` with Python 3.14.4 and `VLLM_GPU_SYNC_CHECK=error`. The client sent 21 unique Blazedit prompts in original order, with no seed or shuffle, raw completion prompts, maximum concurrency 4, up to 384 output tokens, and prefix caching enabled. All modes completed 21 requests with zero failures. This is one run per mode, not a variability estimate. Raw results: `serve-bench-qwen-f65fa2/PERFORMANCE.md`.
+
+| Mode | Output tokens | Duration (s) | Output tok/s | Request/s | Mean TTFT (ms) |
+|---|---:|---:|---:|---:|---:|
+| N | 8064 | 13.979 | 576.87 | 1.502 | 537.05 |
+| L | 8064 | 18.785 | 429.28 | 1.118 | 541.21 |
+| S | 8064 | 16.366 | 492.74 | 1.283 | 461.15 |
+
+L/N is -25.59%, S/L +14.78%, and S/N -14.58%. This real-serving negative result limits the offline Blazedit claim: shared-corpus splicing recovers throughput relative to request-local splice but does not beat native DFlash in this configuration. Prefix caching and batched-token settings differ from the offline matrix above, so the two configurations must not be treated as identical.
 
 #### Complete SWE-agent trace
 

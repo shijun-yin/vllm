@@ -21,6 +21,8 @@
     "performance_reference": "Qwen and Muse each completed 24 valid N/L/S results at 18660ef660; full-dataset no-seed Qwen at 64de21cd03 and the final complete SWE-agent trace at f65fa2f61d are separately archived",
     "generic_protocol_validation": "G0/G3, optional-warmup, zero-draft, no-seed, and pre-model argument checks passed; strict N/L/S validation remains enforced",
     "h20_final_validation": "Qwen and Muse measurements completed before the final rebase. The rebased target passes configuration, kernel, scheduler, and local real-model E2E regression",
-    "submission_status": "Final source and patch verified; ready for human PR creation, with no upstream PR created"
+    "rfc_issue": "https://github.com/vllm-project/vllm/issues/78386 covers design overlap, MRV1/MRV2 direction, and checkpoint hosting; maintainer feedback is pending",
+    "serving_validation": "Real vllm serve / vllm bench serve completed 21/21 requests in every N/L/S mode at f65fa2f61d; output throughput was 576.87/429.28/492.74 tok/s, with S/N -14.58%. The negative result is disclosed; the optional no-prefix-cache rerun was stopped by the user",
+    "submission_status": "Final source and patch verified; RFC opened and human submission checklist prepared, with no upstream PR created"
   }
 }

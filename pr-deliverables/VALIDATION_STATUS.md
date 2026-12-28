@@ -49,10 +49,10 @@
 No upstream PR has been created. Formal target `f65fa2f61d` consolidates the work into six functional commits on current main. Both final H20 Qwen and Muse matrices are complete at `18660ef660`; the RTX `80c92491a3` matrix and earlier H20 results remain historical/reference evidence and are labeled accordingly. The extended H20 sampling invocation has four fixed-prompt coverage failures and is not described as green. Muse's mixed and negative performance results are disclosed in the archive but intentionally excluded from the PR description.
 
 - **Human accountability:** the submitter must review every changed line and rerun relevant tests as required by vLLM policy.
-- **RFC/design issue:** the PR adds 952 production lines across 14 `vllm/` files, above the guide's 500-line large-change threshold. No RFC issue exists yet; the submitter should open/link one or explicitly obtain maintainer agreement on the design, including the overlap with #76995.
-- **Checkpoint hosting:** splice E2E uses `z-lab/Qwen3-4B-DFlash-b16`, which current main already uses elsewhere, so this PR adds no new checkpoint dependency. Nevertheless, current test policy disallows personal-account CI checkpoints; confirm the existing checkpoint's accepted hosting/CI collection status with maintainers rather than claiming this is resolved.
+- **RFC/design issue:** [vllm-project/vllm#78386](https://github.com/vllm-project/vllm/issues/78386) was opened on 2026-12-28. It covers the 952-production-line design, overlap with #76995/#60615, MRV1/MRV2 direction, and the checkpoint-hosting question. At least one week of feedback was requested; design approval and maintainer direction remain pending.
+- **Checkpoint hosting:** splice E2E uses `z-lab/Qwen3-4B-DFlash-b16`, which current main already uses elsewhere, so this PR adds no new checkpoint dependency. The existing checkpoint's approval and CI collection status are now explicitly raised in RFC #78386. A direct public collection query was blocked by the hosting endpoint, so maintainer confirmation is still required; do not describe the checkpoint as transferred or approved.
 - **CI selection:** kernel tests are selected by `v1-spec-decode`; splice E2E remains under the existing ngram/suffix CI path, with source dependencies extended for the new runner/config paths. Local validation does not prove that upstream CI has run.
-- **Serving boundary:** the full-dataset and agent benchmarks use `LLM.generate`, not `vllm serve` / `vllm bench serve`. No HTTP serving benchmark claim is made. If maintainers require a `vllm bench serve` comparison for this performance PR, that evidence remains to be collected; current claims are limited to the documented offline engine workloads.
+- **Serving validation:** real `vllm serve` / `vllm bench serve` completed N/L/S at `f65fa2f61d` with Python 3.14.4 and `VLLM_GPU_SYNC_CHECK=error`. Each mode completed 21/21 Blazedit requests with zero failures. N/L/S output throughput was 576.87/429.28/492.74 tok/s; L/N -25.59%, S/L +14.78%, and S/N -14.58%. This negative serving result is disclosed in `serve-bench-qwen-f65fa2/PERFORMANCE.md` and the PR description. A planned no-prefix-cache comparison was stopped at the user's request and is not evidence.
 
 ## Evidence
 
@@ -88,3 +88,6 @@ No upstream PR has been created. Formal target `f65fa2f61d` consolidates the wor
 - `h20_results/rebased-64de-sync-fix-kernels.log`
 - `DUPLICATE_CHECK.md`
 - `DUPLICATE_CHECK_2026-12-28.json`
+- `RFC_DRAFT.md` (submitted as vllm-project/vllm#78386)
+- `HUMAN_PR_CHECKLIST.md`
+- `serve-bench-qwen-f65fa2/PERFORMANCE.md`
